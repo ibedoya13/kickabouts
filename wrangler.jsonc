@@ -6,5 +6,19 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kickabouts-db",
+      "database_id": "e6cfb803-57fc-42db-ad93-7f6ddeea3777"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "SESSIONS",
+      "id": "be379a99af47434b874ff57e2d8a4104"
+    }
+  ],
+  "routes": [{ "pattern": "fulbo.amarrete.com", "custom_domain": true }]
 }

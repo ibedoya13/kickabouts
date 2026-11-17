@@ -4,7 +4,7 @@
     "module": "ES2022",
     "moduleResolution": "bundler",
     "lib": ["ES2022"],
-    "types": [],
+    "types": ["@cloudflare/vitest-pool-workers"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -16,6 +16,11 @@
     "jsxImportSource": "hono/jsx",
     "allowJs": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "worker-configuration.d.ts"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "test/**/*.ts",
+    "worker-configuration.d.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

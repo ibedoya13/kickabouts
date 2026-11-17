@@ -1,0 +1,52 @@
+# Kickabouts
+
+Registro de resultados de partidos de eFootball entre jugadores registrados (1v1, 2v2, 2v3, 3v3) y sorteo de equipos para modalidades coop (2v2, 2v3, 3v3), con inicio de sesión de Google y alojamiento en Cloudflare.
+
+## Stack
+
+- [Hono](https://hono.dev/) 4 — SSR con JSX sobre Cloudflare Workers
+- Cloudflare D1 (datos) + KV (sesiones OAuth)
+- Vitest + `@cloudflare/vitest-pool-workers`, Biome, TypeScript
+
+En producción el Worker se sirve en `fulbo.amarrete.com`.
+
+## Comandos
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev` | Servidor local de wrangler (`http://localhost:8787`) |
+| `npm run test` | Suite de tests (runtime de Workers con D1/KV locales) |
+| `npm run lint` | `biome check` (lint + formato) |
+| `npm run format` | Formateo con Biome |
+| `npm run types` | Regenera `worker-configuration.d.ts` a partir de `wrangler.jsonc` |
+| `npm run deploy` | Deploy a Cloudflare |
+
+## Setup local
+
+1. `npm ci`
+2. Aplica las migraciones a la D1 local:
+   ```bash
+   npx wrangler d1 migrations apply kickabouts-db --local
+   ```
+3. Para probar el login de Google en local, crea `.dev.vars` (no se commitea) con `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` de tu OAuth Client de GCP. El redirect URI local es `http://localhost:8787/auth/callback`.
+4. Semilla del primer admin (el `google_sub` se completa en el primer login):
+   ```bash
+   npx wrangler d1 execute kickabouts-db --local --command \
+     "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'tu-email@gmail.com', 'Tu Nombre', 'admin')"
+   ```
+
+## Estructura
+
+```
+src/
+  index.tsx          # App Hono: rutas y middleware
+  types.ts           # Bindings de Workers y tipos de la app
+  components/atoms/  # Componentes base de UI
+  views/             # Vistas SSR
+migrations/          # Migraciones D1
+test/                # Tests con vitest-pool-workers
+```
+
+## Documentación
+
+La documentación por tema (arquitectura, modelo de datos, setup de OAuth, despliegue y algoritmo de sorteo) vive en `docs/` y se incorpora junto a cada fase de desarrollo.

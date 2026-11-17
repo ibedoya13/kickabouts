@@ -13,11 +13,7 @@ const FONT_SIZES: Record<NonNullable<TextProps['size']>, string> = {
   default: '1rem',
 };
 
-export function Text({
-  children,
-  size = 'default',
-  className,
-}: TextProps) {
+export function Text({ children, size = 'default', className }: TextProps) {
   return (
     <p
       className={className}

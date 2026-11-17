@@ -10,11 +10,7 @@ interface AvatarProps {
   className?: string;
 }
 
-export function Avatar({
-  emoji = '👤',
-  size = 48,
-  className,
-}: AvatarProps) {
+export function Avatar({ emoji = '👤', size = 48, className }: AvatarProps) {
   const [active, setActive] = useState(false);
 
   const borderColor = active ? colors.fieldGreen : colors.pureWhite;

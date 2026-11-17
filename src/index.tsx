@@ -4,12 +4,11 @@ import type { PropsWithChildren } from 'hono/jsx';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
+import type { AppEnv } from './types';
 import { About } from './views/About';
 import { Home } from './views/Home';
 
-type Bindings = Record<string, never>;
-
-const app = new Hono<{ Bindings: Bindings }>();
+const app = new Hono<AppEnv>();
 
 // Middleware
 app.use('*', logger());

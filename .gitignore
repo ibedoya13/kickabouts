@@ -1,6 +1,6 @@
 # Cloudflare & Wrangler (Workers / Pages)
-.wrangler/                  # Directorio local de estado, caché y logs de Wrangler
-.dev.vars                   # Archivo donde guardas los secretos locales en Cloudflare
+.wrangler/
+.dev.vars
 
 # Node.js & Dependencias
 node_modules/

@@ -25,7 +25,13 @@ export function Title({
     <div className={className}>
       <Tag style={{ color: colors[color], margin: 0 }}>{children}</Tag>
       {subtitle && (
-        <p style={{ color: '#565f89', margin: '0.25rem 0 0', fontSize: '0.875em' }}>
+        <p
+          style={{
+            color: '#565f89',
+            margin: '0.25rem 0 0',
+            fontSize: '0.875em',
+          }}
+        >
           {subtitle}
         </p>
       )}
