@@ -35,16 +35,16 @@ app.use(
 // Views
 app.get('/', (c) => c.render(<Home />));
 
-// API Routes
-app.get('/api/health', (c) => {
-  return c.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-
 // Auth routes
 app.route('/', authRoutes);
 
 // Match routes
 app.route('/', matchesRoutes);
+
+// API Routes
+app.get('/api/health', (c) => {
+  return c.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
 
 // Error handler
 app.onError((err, c) => {

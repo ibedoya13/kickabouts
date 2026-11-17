@@ -2,10 +2,10 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { requireAdmin, requireUser } from '../auth/middleware';
 import {
-  ValidationError,
   createUser,
   deleteUser,
   listUsers,
+  ValidationError,
 } from '../db/users';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv } from '../types';

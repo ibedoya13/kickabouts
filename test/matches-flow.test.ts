@@ -1,10 +1,10 @@
 import {
-  type D1Migration,
-  SELF,
   applyD1Migrations,
+  type D1Migration,
   env,
+  SELF,
 } from 'cloudflare:test';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createSession } from '../src/auth/session';
 import app from '../src/index';
 import { colors } from '../src/lib/colors';
@@ -44,14 +44,19 @@ async function seedSessionUser(user: SessionUser): Promise<void> {
     .run();
 }
 
-/** Inserts an extra player row, returning its generated id. */
+/** Inserts an extra player row (idempotently), returning its id. */
 async function seedPlayer(email: string, displayName: string): Promise<number> {
-  const result = await testEnv.DB.prepare(
-    "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, ?1, ?2, 'player')",
+  // The new vitest plugin persists D1 across tests of the same file, so the
+  // insert must tolerate rows seeded by earlier tests (and reruns).
+  await testEnv.DB.prepare(
+    "INSERT OR IGNORE INTO users (google_sub, email, display_name, role) VALUES (NULL, ?1, ?2, 'player')",
   )
     .bind(email, displayName)
     .run();
-  return result.meta.last_row_id;
+  const row = await testEnv.DB.prepare('SELECT id FROM users WHERE email = ?1')
+    .bind(email)
+    .first<{ id: number }>();
+  return row?.id as number;
 }
 
 /** Creates a KV session for the user and returns the Cookie header value. */
@@ -124,6 +129,13 @@ beforeAll(async () => {
   // The production app wires this router on src/index.tsx; attach it to the
   // app under test so SELF can reach it (same pattern as test/users.test.ts).
   app.route('/', matchesRoutes);
+});
+
+beforeEach(async () => {
+  // The plugin persists D1 across tests of the same file; clear match data so
+  // "saves nothing" and "empty state" assertions hold regardless of order.
+  await testEnv.DB.prepare('DELETE FROM match_participants').run();
+  await testEnv.DB.prepare('DELETE FROM matches').run();
 });
 
 describe('GET /matches', () => {

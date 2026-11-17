@@ -1,8 +1,8 @@
 import {
-  type D1Migration,
-  SELF,
   applyD1Migrations,
+  type D1Migration,
   env,
+  SELF,
 } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createSession } from '../src/auth/session';

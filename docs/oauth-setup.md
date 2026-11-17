@@ -11,7 +11,7 @@ Kickabouts usa **Authorization Code + PKCE** contra Google, manejado por el prop
 ## Configuración en GCP (una sola vez)
 
 1. En [console.cloud.google.com](https://console.cloud.google.com), crea o selecciona un proyecto (en esta máquina hay `gcloud` configurado, pero los OAuth Clients se gestionan cómodos desde la consola web).
-2. **APIs & Services → OAuth consent screen**: tipo *External*, nombre de la app `Kickabouts`, scopes `openid`, `email`, `profile`. En *Test users* agrega los emails del grupo mientras la app no esté publicada.
+2. **APIs & Services → OAuth consent screen**: tipo _External_, nombre de la app `Kickabouts`, scopes `openid`, `email`, `profile`. En _Test users_ agrega los emails del grupo mientras la app no esté publicada.
 3. **APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application**. Authorized redirect URIs:
    - `http://localhost:8787/auth/callback` (desarrollo)
    - `https://fulbo.amarrete.com/auth/callback` (producción)

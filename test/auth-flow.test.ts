@@ -1,11 +1,10 @@
 import {
-  type D1Migration,
-  SELF,
   applyD1Migrations,
+  type D1Migration,
   env,
-  fetchMock,
+  SELF,
 } from 'cloudflare:test';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSession } from '../src/auth/session';
 import type { Bindings, SessionUser } from '../src/types';
 
@@ -38,22 +37,27 @@ function toBase64Url(bytes: Uint8Array): string {
     .replace(/=+$/, '');
 }
 
-/** Registers a one-shot mock of the Google token endpoint returning idToken. */
+/**
+ * Stubs the global fetch so the Google token endpoint returns idToken. The
+ * worker under test shares this isolate, so module code sees the stub (the
+ * fetchMock export was removed from cloudflare:test).
+ */
 function mockTokenEndpoint(idToken: string): void {
-  fetchMock
-    .get('https://oauth2.googleapis.com')
-    .intercept({ method: 'POST', path: '/token' })
-    .reply(
-      200,
-      JSON.stringify({
-        access_token: 'at-123',
-        id_token: idToken,
-        token_type: 'Bearer',
-        expires_in: 3599,
-      }),
-      { headers: { 'content-type': 'application/json' } },
-    )
-    .times(1);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (): Promise<Response> =>
+        new Response(
+          JSON.stringify({
+            access_token: 'at-123',
+            id_token: idToken,
+            token_type: 'Bearer',
+            expires_in: 3599,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    ),
+  );
 }
 
 /** Inserts a user row with the given email and google_sub. */
@@ -78,14 +82,10 @@ async function seedOauthState(state: string, verifier: string): Promise<void> {
 beforeAll(async () => {
   // Bring the test D1 database up to date with migrations/0001_init.sql.
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
-
-  // Outbound mocks are deactivated before each test file; re-enable them.
-  fetchMock.activate();
-  fetchMock.disableNetConnect();
 });
 
 afterEach(() => {
-  fetchMock.assertNoPendingInterceptors();
+  vi.unstubAllGlobals();
 });
 
 describe('GET /login', () => {

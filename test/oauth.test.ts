@@ -1,5 +1,4 @@
-import { fetchMock } from 'cloudflare:test';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildGoogleAuthUrl,
   decodeIdToken,
@@ -115,14 +114,8 @@ describe('decodeIdToken', () => {
 });
 
 describe('exchangeCodeForTokens', () => {
-  beforeAll(() => {
-    // Outbound mocks are deactivated before each test file; re-enable them.
-    fetchMock.activate();
-    fetchMock.disableNetConnect();
-  });
-
   afterEach(() => {
-    fetchMock.assertNoPendingInterceptors();
+    vi.unstubAllGlobals();
   });
 
   it('posts code, verifier, client id, redirect uri and grant type to the token endpoint', async () => {
@@ -131,24 +124,25 @@ describe('exchangeCodeForTokens', () => {
       email: 'alan@example.com',
       email_verified: true,
     });
-    let sentBody: string | undefined;
 
-    fetchMock
-      .get('https://oauth2.googleapis.com')
-      .intercept({ method: 'POST', path: '/token' })
-      .reply(
-        200,
-        (opts) => {
-          sentBody = typeof opts.body === 'string' ? opts.body : undefined;
-          return JSON.stringify({
+    // The fetchMock export was removed from cloudflare:test; stub the global
+    // fetch instead (the worker shares this isolate, so module code sees it).
+    const fetchMock = vi.fn(
+      async (
+        _input: RequestInfo | URL,
+        _init?: RequestInit,
+      ): Promise<Response> =>
+        new Response(
+          JSON.stringify({
             access_token: 'at-123',
             id_token: idToken,
             token_type: 'Bearer',
             expires_in: 3599,
-          });
-        },
-        { headers: { 'content-type': 'application/json' } },
-      );
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
 
     const { idToken: returnedIdToken } = await exchangeCodeForTokens({
       code: 'auth-code-123',
@@ -159,8 +153,13 @@ describe('exchangeCodeForTokens', () => {
     });
 
     expect(returnedIdToken).toBe(idToken);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    const sent = new URLSearchParams(sentBody);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://oauth2.googleapis.com/token');
+    expect(init?.method).toBe('POST');
+
+    const sent = new URLSearchParams(init?.body as string);
     expect(sent.get('code')).toBe('auth-code-123');
     expect(sent.get('code_verifier')).toBe('pkce-verifier-123');
     expect(sent.get('client_id')).toBe('client-123');
