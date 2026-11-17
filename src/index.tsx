@@ -7,7 +7,6 @@ import { secureHeaders } from 'hono/secure-headers';
 import { authRoutes } from './routes/auth';
 import { matchesRoutes } from './routes/matches';
 import type { AppEnv } from './types';
-import { About } from './views/About';
 import { Home } from './views/Home';
 
 const app = new Hono<AppEnv>();
@@ -35,7 +34,6 @@ app.use(
 
 // Views
 app.get('/', (c) => c.render(<Home />));
-app.get('/about', (c) => c.render(<About />));
 
 // API Routes
 app.get('/api/health', (c) => {

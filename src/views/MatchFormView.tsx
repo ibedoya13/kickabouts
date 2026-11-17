@@ -1,6 +1,5 @@
 import { Layout } from '../components/Layout';
 import type { UserRow } from '../db/users';
-import { colors } from '../lib/colors';
 
 interface MatchFormViewProps {
   users: UserRow[];
@@ -14,12 +13,12 @@ export function MatchFormView({ users, error }: MatchFormViewProps) {
     <Layout>
       <style>{`
         .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
-        .field input, .field select { background: #1a1b26; color: #c0caf5; border: 1px solid #3b4261; border-radius: 4px; padding: 0.5rem; }
-        .team-picker { border: 1px solid #3b4261; border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }
-        .team-picker legend { color: #7aa2f7; font-weight: 600; padding: 0 0.25rem; }
+        .field input, .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; }
+        .team-picker { border: 1px solid var(--kb-border); border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }
+        .team-picker legend { color: var(--kb-field-green); font-weight: 600; padding: 0 0.25rem; }
         .team-picker label { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
-        .form-error { color: ${colors.competitionRed}; font-weight: 600; margin-bottom: 1rem; }
-        .submit-button { background: ${colors.fieldGreen}; color: ${colors.darkBackground}; border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
+        .form-error { color: var(--kb-competition-red); font-weight: 600; margin-bottom: 1rem; }
+        .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
       `}</style>
       <div class="card">
         <h2>Registrar partido</h2>

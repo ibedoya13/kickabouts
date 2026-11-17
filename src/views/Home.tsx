@@ -4,19 +4,25 @@ export function Home() {
   return (
     <Layout>
       <div class="card">
-        <h2>Bienvenido</h2>
+        <h2>La cancha de tu pandilla</h2>
         <p>
-          Esta es una vista renderizada con JSX en el servidor usando Hono y
-          Cloudflare Workers. Puedes crear componentes reutilizables y
-          renderizarlos directamente en el Worker.
+          Registra los resultados de tus partidos de eFootball —1v1, 2v2, 2v3 y
+          3v3— y resuelve los empates con penales, como en la cancha.
         </p>
       </div>
       <div class="card">
-        <h2>Recursos</h2>
+        <h2>Sortea los equipos</h2>
         <p>
-          Explora las diferentes rutas y vistas disponibles. El proyecto está
-          configurado con TypeScript, Biome y Vitest para un desarrollo moderno
-          y seguro.
+          Selecciona a los jugadores y deja que Kickabouts reparta los equipos
+          para el modo cooperativo. El sorteo nunca repite la distribución del
+          partido anterior.
+        </p>
+      </div>
+      <div class="card">
+        <h2>Todo queda en el historial</h2>
+        <p>
+          Cada partido y cada sorteo quedan registrados para que las
+          estadísticas hablen solas.
         </p>
       </div>
     </Layout>

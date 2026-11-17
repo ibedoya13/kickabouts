@@ -12,14 +12,14 @@ export function UsersView({ users, error }: UsersViewProps) {
     <Layout>
       <style>{`
         .users-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-        .users-table th, .users-table td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid #3b4261; }
-        .users-table th { color: #7aa2f7; font-weight: 600; }
+        .users-table th, .users-table td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--kb-border); }
+        .users-table th { color: var(--kb-field-green); font-weight: 600; }
         .users-table form { margin: 0; }
         .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
-        .field input, .field select { background: #1a1b26; color: #c0caf5; border: 1px solid #3b4261; border-radius: 4px; padding: 0.5rem; }
-        .delete-button { background: #f7768e; color: #1a1b26; border: none; border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; }
-        .submit-button { background: #7aa2f7; color: #1a1b26; border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; }
-        .form-error { color: #f7768e; margin-bottom: 1rem; }
+        .field input, .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; }
+        .delete-button { background: var(--kb-competition-red); color: var(--kb-pure-white); border: none; border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; }
+        .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
+        .form-error { color: var(--kb-competition-red); margin-bottom: 1rem; }
       `}</style>
       <div class="card">
         <h2>Gestión de usuarios</h2>
