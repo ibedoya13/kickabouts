@@ -1,15 +1,17 @@
 import { Layout } from '../components/Layout';
 import type { UserRow } from '../db/users';
+import type { SessionUser } from '../types';
 
 interface UsersViewProps {
   users: UserRow[];
   error?: string;
+  user?: SessionUser;
 }
 
 /** Admin-only user management panel. */
-export function UsersView({ users, error }: UsersViewProps) {
+export function UsersView({ users, error, user }: UsersViewProps) {
   return (
-    <Layout>
+    <Layout user={user}>
       <style>{`
         .users-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
         .users-table th, .users-table td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--kb-border); }

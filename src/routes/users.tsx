@@ -9,6 +9,7 @@ import {
 } from '../db/users';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv } from '../types';
+import type { SessionUser } from '../types';
 import { UsersView } from '../views/UsersView';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -16,12 +17,13 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Renders the user listing, optionally with an error message and status. */
 async function renderUsersPage(
   c: Context<AppEnv>,
+  user: SessionUser | undefined,
   error?: string,
   status: 200 | 400 = 200,
 ): Promise<Response> {
   const users = await listUsers(c.env.DB);
   c.status(status);
-  return c.render(<UsersView users={users} error={error} />);
+  return c.render(<UsersView users={users} error={error} user={user} />);
 }
 
 function isRole(value: string): value is 'admin' | 'player' {
@@ -31,7 +33,7 @@ function isRole(value: string): value is 'admin' | 'player' {
 export const usersRoutes = new Hono<AppEnv>();
 
 usersRoutes.get('/users', requireUser, requireAdmin, async (c) => {
-  return renderUsersPage(c);
+  return renderUsersPage(c, c.get('user'));
 });
 
 usersRoutes.post(
@@ -40,6 +42,7 @@ usersRoutes.post(
   requireUser,
   requireAdmin,
   async (c) => {
+    const user = c.get('user');
     const body = await c.req.parseBody();
     const email = typeof body.email === 'string' ? body.email.trim() : '';
     const displayName =
@@ -47,13 +50,18 @@ usersRoutes.post(
     const role = typeof body.role === 'string' ? body.role : '';
 
     if (!EMAIL_PATTERN.test(email)) {
-      return renderUsersPage(c, 'Introduce un correo electrónico válido.', 400);
+      return renderUsersPage(
+        c,
+        user,
+        'Introduce un correo electrónico válido.',
+        400,
+      );
     }
     if (displayName.length === 0) {
-      return renderUsersPage(c, 'El nombre no puede estar vacío.', 400);
+      return renderUsersPage(c, user, 'El nombre no puede estar vacío.', 400);
     }
     if (!isRole(role)) {
-      return renderUsersPage(c, 'El rol seleccionado no es válido.', 400);
+      return renderUsersPage(c, user, 'El rol seleccionado no es válido.', 400);
     }
 
     try {
@@ -64,6 +72,7 @@ usersRoutes.post(
       }
       return renderUsersPage(
         c,
+        user,
         'El correo electrónico ya está registrado.',
         400,
       );

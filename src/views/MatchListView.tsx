@@ -1,15 +1,17 @@
 import { Layout } from '../components/Layout';
 import type { MatchDetail } from '../db/matches';
+import type { SessionUser } from '../types';
 import { MatchScoreboard, matchStyles } from './MatchScoreboard';
 
 interface MatchListViewProps {
   matches: MatchDetail[];
+  user?: SessionUser;
 }
 
 /** History of recorded matches, newest first (order comes from listMatches). */
-export function MatchListView({ matches }: MatchListViewProps) {
+export function MatchListView({ matches, user }: MatchListViewProps) {
   return (
-    <Layout>
+    <Layout user={user}>
       <style>{matchStyles}</style>
       <div class="card">
         <h2>Historial de partidos</h2>

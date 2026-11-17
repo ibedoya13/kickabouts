@@ -1,16 +1,18 @@
 import { Layout } from '../components/Layout';
 import type { UserRow } from '../db/users';
+import type { SessionUser } from '../types';
 
 interface MatchFormViewProps {
   users: UserRow[];
   error?: string;
+  user?: SessionUser;
 }
 
 /** Form to record a new match: modality, team checkboxes, scores and date. */
-export function MatchFormView({ users, error }: MatchFormViewProps) {
+export function MatchFormView({ users, error, user }: MatchFormViewProps) {
   const today = new Date().toISOString().slice(0, 10);
   return (
-    <Layout>
+    <Layout user={user}>
       <style>{`
         .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
         .field input, .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; }

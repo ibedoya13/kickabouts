@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'hono/jsx';
 import { colors } from '../lib/colors';
+import type { SessionUser } from '../types';
 
 /** CSS custom properties derived from the palette (single source of truth). */
 const paletteVars = Object.entries(colors)
@@ -9,12 +10,18 @@ const paletteVars = Object.entries(colors)
   )
   .join(' ');
 
-export function Layout({ children }: PropsWithChildren) {
+interface LayoutProps {
+  /** Session user, when the request is authenticated. */
+  user?: SessionUser;
+}
+
+export function Layout({ children, user }: PropsWithChildren<LayoutProps>) {
   return (
     <html lang="es">
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <link rel="icon" href="/favicon.ico" />
         <title>Kickabouts</title>
         <style>{`
           :root {
@@ -25,6 +32,11 @@ export function Layout({ children }: PropsWithChildren) {
           * { margin: 0; padding: 0; box-sizing: border-box; }
           body { font-family: system-ui, -apple-system, sans-serif; background: var(--kb-dark-background); color: var(--kb-pure-white); min-height: 100vh; }
           .container { max-width: 800px; margin: 0 auto; padding: 2rem; }
+          .user-bar { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; font-size: 0.875rem; color: var(--kb-fg-muted); }
+          .user-name { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.75rem; background: var(--kb-medium-gray); border: 1px solid var(--kb-border); border-radius: 999px; color: var(--kb-pure-white); }
+          .user-role { font-size: 0.7rem; color: var(--kb-energetic-yellow); text-transform: uppercase; letter-spacing: 0.05em; }
+          .logout-button { background: transparent; color: var(--kb-fg-muted); border: 1px solid var(--kb-border); border-radius: 999px; padding: 0.3rem 0.9rem; cursor: pointer; font-size: 0.875rem; transition: border-color 0.2s ease, color 0.2s ease; }
+          .logout-button:hover { border-color: var(--kb-competition-red); color: var(--kb-competition-red); }
           .header { text-align: center; margin-bottom: 2rem; }
           .header h1 { color: var(--kb-pure-white); font-size: 2.5rem; letter-spacing: -0.02em; }
           .header h1 span { color: var(--kb-field-green); }
@@ -37,24 +49,33 @@ export function Layout({ children }: PropsWithChildren) {
           .footer { text-align: center; margin-top: 2rem; color: var(--kb-fg-muted); font-size: 0.875rem; }
           a { color: var(--kb-field-green); text-decoration: none; }
           a:hover { text-decoration: underline; }
-          .nav { display: flex; gap: 0.75rem; justify-content: center; margin-bottom: 2rem; flex-wrap: wrap; }
-          .nav a { padding: 0.5rem 1.1rem; background: var(--kb-medium-gray); border-radius: 999px; border: 1px solid var(--kb-border); color: var(--kb-pure-white); font-weight: 500; transition: border-color 0.2s ease, color 0.2s ease; }
-          .nav a:hover { border-color: var(--kb-field-green); color: var(--kb-field-green); text-decoration: none; }
+          .cta-button { display: inline-block; background: var(--kb-field-green); color: var(--kb-dark-background); font-weight: 600; border-radius: 8px; padding: 0.7rem 1.4rem; margin-top: 0.5rem; transition: opacity 0.2s ease; }
+          .cta-button:hover { text-decoration: none; opacity: 0.9; }
         `}</style>
       </head>
       <body>
         <div class="container">
+          {user ? (
+            <div class="user-bar">
+              <span class="user-name">
+                {user.displayName}
+                {user.role === 'admin' ? (
+                  <span class="user-role">admin</span>
+                ) : null}
+              </span>
+              <form method="post" action="/logout">
+                <button class="logout-button" type="submit">
+                  Salir
+                </button>
+              </form>
+            </div>
+          ) : null}
           <header class="header">
             <h1>
               Kick<span>abouts</span>
             </h1>
             <p>Resultados y sorteo de equipos de eFootball</p>
           </header>
-          <nav class="nav">
-            <a href="/">Inicio</a>
-            <a href="/matches">Partidos</a>
-            <a href="/login">Iniciar sesión</a>
-          </nav>
           {children}
           <footer class="footer">
             <p>Hecho con Hono + Cloudflare Workers</p>

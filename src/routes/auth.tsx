@@ -149,7 +149,7 @@ authRoutes.get('/auth/callback', async (c) => {
   };
   const sessionId = await createSession(c.env, user);
   setSessionCookie(c, sessionId);
-  return c.redirect('/');
+  return c.redirect('/matches');
 });
 
 authRoutes.post('/logout', async (c) => {

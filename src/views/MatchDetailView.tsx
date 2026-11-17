@@ -1,17 +1,23 @@
 import { Layout } from '../components/Layout';
 import type { MatchDetail } from '../db/matches';
 import type { UserRow } from '../db/users';
+import type { SessionUser } from '../types';
 import { MatchScoreboard, matchStyles } from './MatchScoreboard';
 
 interface MatchDetailViewProps {
   match: MatchDetail;
   creator?: UserRow | null;
+  user?: SessionUser;
 }
 
 /** Single match page: the shared scoreboard plus who recorded the match. */
-export function MatchDetailView({ match, creator }: MatchDetailViewProps) {
+export function MatchDetailView({
+  match,
+  creator,
+  user,
+}: MatchDetailViewProps) {
   return (
-    <Layout>
+    <Layout user={user}>
       <style>{matchStyles}</style>
       <div class="card">
         <h2>Detalle del partido</h2>

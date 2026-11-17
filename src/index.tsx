@@ -4,8 +4,10 @@ import type { PropsWithChildren } from 'hono/jsx';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
+import { readSessionUser } from './auth/session';
 import { authRoutes } from './routes/auth';
 import { matchesRoutes } from './routes/matches';
+import { usersRoutes } from './routes/users';
 import type { AppEnv } from './types';
 import { Home } from './views/Home';
 
@@ -33,13 +35,19 @@ app.use(
 );
 
 // Views
-app.get('/', (c) => c.render(<Home />));
+app.get('/', async (c) => {
+  const user = (await readSessionUser(c.env, c)) ?? undefined;
+  return c.render(<Home user={user} />);
+});
 
 // Auth routes
 app.route('/', authRoutes);
 
 // Match routes
 app.route('/', matchesRoutes);
+
+// User management routes (admin)
+app.route('/', usersRoutes);
 
 // API Routes
 app.get('/api/health', (c) => {

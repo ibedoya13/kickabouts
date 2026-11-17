@@ -1,8 +1,30 @@
 import { Layout } from '../components/Layout';
+import type { SessionUser } from '../types';
 
-export function Home() {
+interface HomeProps {
+  user?: SessionUser;
+}
+
+export function Home({ user }: HomeProps) {
   return (
-    <Layout>
+    <Layout user={user}>
+      <div class="card">
+        <h2>{user ? 'Bienvenido de nuevo' : 'Entra a la cancha'}</h2>
+        <p>
+          {user
+            ? 'Tu sesión está activa. Registrá los resultados de la última jornada o consultá el historial.'
+            : 'Iniciá sesión con tu cuenta de Google para registrar resultados y sortear equipos. Solo los jugadores configurados por un administrador pueden ingresar.'}
+        </p>
+        {user ? (
+          <a class="cta-button" href="/matches">
+            Ir a partidos
+          </a>
+        ) : (
+          <a class="cta-button" href="/login">
+            Iniciar sesión con Google
+          </a>
+        )}
+      </div>
       <div class="card">
         <h2>La cancha de tu pandilla</h2>
         <p>

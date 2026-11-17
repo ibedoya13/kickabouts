@@ -12,6 +12,7 @@ import {
 import { listUsers } from '../db/users';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv } from '../types';
+import type { SessionUser } from '../types';
 import { MatchDetailView } from '../views/MatchDetailView';
 import { MatchFormView } from '../views/MatchFormView';
 import { MatchListView } from '../views/MatchListView';
@@ -51,12 +52,13 @@ function toSpanishMessage(error: ValidationError): string {
 /** Renders the match form, optionally with an error message and status. */
 async function renderMatchForm(
   c: Context<AppEnv>,
+  user: SessionUser | undefined,
   error?: string,
   status: 200 | 400 = 200,
 ): Promise<Response> {
   const users = await listUsers(c.env.DB);
   c.status(status);
-  return c.render(<MatchFormView users={users} error={error} />);
+  return c.render(<MatchFormView users={users} error={error} user={user} />);
 }
 
 /** Parses an integer from a form field; null when absent or malformed. */
@@ -91,11 +93,11 @@ export const matchesRoutes = new Hono<AppEnv>();
 
 matchesRoutes.get('/matches', requireUser, async (c) => {
   const matches = await listMatches(c.env.DB);
-  return c.render(<MatchListView matches={matches} />);
+  return c.render(<MatchListView matches={matches} user={c.get('user')} />);
 });
 
 matchesRoutes.get('/matches/new', requireUser, async (c) => {
-  return renderMatchForm(c);
+  return renderMatchForm(c, c.get('user'));
 });
 
 matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
@@ -108,13 +110,18 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
 
   const modality = formData.get('modality');
   if (typeof modality !== 'string' || !isModality(modality)) {
-    return renderMatchForm(c, 'La modalidad seleccionada no es válida.', 400);
+    return renderMatchForm(
+      c,
+      user,
+      'La modalidad seleccionada no es válida.',
+      400,
+    );
   }
 
   const scoreTeamA = parseInteger(formData.get('score_team_a'));
   const scoreTeamB = parseInteger(formData.get('score_team_b'));
   if (scoreTeamA === null || scoreTeamB === null) {
-    return renderMatchForm(c, 'Ingresá los goles de ambos equipos.', 400);
+    return renderMatchForm(c, user, 'Ingresá los goles de ambos equipos.', 400);
   }
 
   const penaltiesTeamA = parseInteger(formData.get('penalties_team_a'));
@@ -153,7 +160,7 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
     if (!(error instanceof ValidationError)) {
       throw error;
     }
-    return renderMatchForm(c, toSpanishMessage(error), 400);
+    return renderMatchForm(c, user, toSpanishMessage(error), 400);
   }
 });
 
@@ -164,7 +171,7 @@ matchesRoutes.get('/matches/:id', requireUser, async (c) => {
   if (!match) {
     c.status(404);
     return c.render(
-      <Layout>
+      <Layout user={c.get('user')}>
         <div class="card">
           <h2>Partido no encontrado</h2>
           <p>El partido que buscás no existe o fue eliminado.</p>
@@ -177,5 +184,7 @@ matchesRoutes.get('/matches/:id', requireUser, async (c) => {
   const users = await listUsers(c.env.DB);
   const creator =
     users.find((candidate) => candidate.id === match.createdBy) ?? null;
-  return c.render(<MatchDetailView match={match} creator={creator} />);
+  return c.render(
+    <MatchDetailView match={match} creator={creator} user={c.get('user')} />,
+  );
 });
