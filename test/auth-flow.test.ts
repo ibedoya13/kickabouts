@@ -105,7 +105,7 @@ describe('GET /login', () => {
       'test-client-id.apps.googleusercontent.com',
     );
     expect(params.get('redirect_uri')).toBe(
-      'https://example.com/auth/callback',
+      `${(testEnv as Bindings).APP_ORIGIN}/auth/callback`,
     );
     expect(params.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(params.get('code_challenge_method')).toBe('S256');

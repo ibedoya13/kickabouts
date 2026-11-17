@@ -29,9 +29,14 @@ interface UserRow {
   role: 'admin' | 'player';
 }
 
-/** Builds the OAuth callback URL from the incoming request origin. */
+/**
+ * Builds the OAuth callback URL from the configured APP_ORIGIN, so the
+ * redirect_uri always matches a URI registered in Google Cloud. Deriving it
+ * from the request URL breaks under `wrangler dev`, which rewrites the URL
+ * to the configured custom domain.
+ */
 function buildCallbackUrl(c: Context<AppEnv>): string {
-  return `${new URL(c.req.url).origin}${CALLBACK_PATH}`;
+  return `${c.env.APP_ORIGIN}${CALLBACK_PATH}`;
 }
 
 /** Minimal Spanish HTML error page for the OAuth flow. */

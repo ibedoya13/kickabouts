@@ -21,6 +21,8 @@ export default defineWorkersConfig(async () => {
               // Runtime-only Google OAuth secrets, faked for tests.
               GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
               GOOGLE_CLIENT_SECRET: 'test-client-secret',
+              // Canonical origin: /login asserts the redirect_uri against it.
+              APP_ORIGIN: 'https://fulbo.amarrete.com',
             },
           },
         },

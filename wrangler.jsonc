@@ -20,5 +20,8 @@
       "id": "be379a99af47434b874ff57e2d8a4104"
     }
   ],
+  "vars": {
+    "APP_ORIGIN": "https://fulbo.amarrete.com"
+  },
   "routes": [{ "pattern": "fulbo.amarrete.com", "custom_domain": true }]
 }
