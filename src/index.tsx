@@ -4,6 +4,8 @@ import type { PropsWithChildren } from 'hono/jsx';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
+import { authRoutes } from './routes/auth';
+import { matchesRoutes } from './routes/matches';
 import type { AppEnv } from './types';
 import { About } from './views/About';
 import { Home } from './views/Home';
@@ -39,6 +41,12 @@ app.get('/about', (c) => c.render(<About />));
 app.get('/api/health', (c) => {
   return c.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+
+// Auth routes
+app.route('/', authRoutes);
+
+// Match routes
+app.route('/', matchesRoutes);
 
 // Error handler
 app.onError((err, c) => {

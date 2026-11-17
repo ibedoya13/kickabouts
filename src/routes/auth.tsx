@@ -1,0 +1,161 @@
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import {
+  buildGoogleAuthUrl,
+  decodeIdToken,
+  exchangeCodeForTokens,
+  generatePkcePair,
+} from '../auth/oauth';
+import {
+  createSession,
+  destroySession,
+  readSessionUser,
+  setSessionCookie,
+} from '../auth/session';
+import type { AppEnv, SessionUser } from '../types';
+import { NotAuthorizedView } from '../views/NotAuthorizedView';
+
+const OAUTH_STATE_PREFIX = 'oauth:state:';
+const OAUTH_STATE_TTL_SECONDS = 600;
+const CALLBACK_PATH = '/auth/callback';
+
+const USER_COLUMNS = 'id, google_sub, email, display_name, role';
+
+interface UserRow {
+  id: number;
+  google_sub: string | null;
+  email: string;
+  display_name: string;
+  role: 'admin' | 'player';
+}
+
+/** Builds the OAuth callback URL from the incoming request origin. */
+function buildCallbackUrl(c: Context<AppEnv>): string {
+  return `${new URL(c.req.url).origin}${CALLBACK_PATH}`;
+}
+
+/** Minimal Spanish HTML error page for the OAuth flow. */
+function simpleErrorPage(title: string, message: string): string {
+  return `<html lang="es"><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1><p>${message}</p></body></html>`;
+}
+
+export const authRoutes = new Hono<AppEnv>();
+
+// Step 1 of the OAuth flow: persist a single-use state -> PKCE verifier
+// pair in KV and send the user to Google's authorization endpoint.
+authRoutes.get('/login', async (c) => {
+  const state = crypto.randomUUID();
+  const { verifier, challenge } = await generatePkcePair();
+
+  await c.env.SESSIONS.put(`${OAUTH_STATE_PREFIX}${state}`, verifier, {
+    expirationTtl: OAUTH_STATE_TTL_SECONDS,
+  });
+
+  const authUrl = buildGoogleAuthUrl({
+    clientId: c.env.GOOGLE_CLIENT_ID,
+    redirectUri: buildCallbackUrl(c),
+    state,
+    challenge,
+  });
+  return c.redirect(authUrl);
+});
+
+// Step 2 of the OAuth flow: validate the state, exchange the code for
+// tokens and sign the user in when their email is registered.
+authRoutes.get('/auth/callback', async (c) => {
+  const { state, code, error } = c.req.query();
+
+  if (error) {
+    return c.html(
+      simpleErrorPage(
+        'Error de autenticación',
+        'Google devolvió un error y no se pudo completar el inicio de sesión.',
+      ),
+      400,
+    );
+  }
+
+  if (!state || !code) {
+    return c.html(
+      simpleErrorPage(
+        'Solicitud inválida',
+        'Faltan los parámetros obligatorios del flujo de autenticación.',
+      ),
+      400,
+    );
+  }
+
+  const stateKey = `${OAUTH_STATE_PREFIX}${state}`;
+  const verifier = await c.env.SESSIONS.get(stateKey);
+  // The state is single use: consume it before doing anything else.
+  await c.env.SESSIONS.delete(stateKey);
+  if (!verifier) {
+    return c.html(
+      simpleErrorPage(
+        'Solicitud inválida',
+        'El estado de autenticación no es válido o ha expirado. Vuelve a iniciar sesión.',
+      ),
+      400,
+    );
+  }
+
+  const { idToken } = await exchangeCodeForTokens({
+    code,
+    verifier,
+    clientId: c.env.GOOGLE_CLIENT_ID,
+    clientSecret: c.env.GOOGLE_CLIENT_SECRET,
+    redirectUri: buildCallbackUrl(c),
+  });
+  const claims = decodeIdToken(idToken);
+
+  // Existing Google-linked account first, then fall back to the email.
+  let row = await c.env.DB.prepare(
+    `SELECT ${USER_COLUMNS} FROM users WHERE google_sub = ?1`,
+  )
+    .bind(claims.sub)
+    .first<UserRow>();
+  if (!row) {
+    row = await c.env.DB.prepare(
+      `SELECT ${USER_COLUMNS} FROM users WHERE email = ?1`,
+    )
+      .bind(claims.email)
+      .first<UserRow>();
+  }
+
+  if (!row) {
+    // Registered-users-only: no session is created.
+    return c.render(<NotAuthorizedView email={claims.email} />);
+  }
+
+  // Link the Google identity on first login.
+  if (row.google_sub === null) {
+    await c.env.DB.prepare('UPDATE users SET google_sub = ?1 WHERE id = ?2')
+      .bind(claims.sub, row.id)
+      .run();
+  }
+  row.google_sub = claims.sub;
+
+  const user: SessionUser = {
+    id: row.id,
+    googleSub: row.google_sub,
+    email: row.email,
+    displayName: row.display_name,
+    role: row.role,
+  };
+  const sessionId = await createSession(c.env, user);
+  setSessionCookie(c, sessionId);
+  return c.redirect('/');
+});
+
+authRoutes.post('/logout', async (c) => {
+  await destroySession(c.env, c);
+  return c.redirect('/');
+});
+
+authRoutes.get('/api/me', async (c) => {
+  const user = await readSessionUser(c.env, c);
+  if (!user) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+  return c.json(user);
+});

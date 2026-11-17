@@ -1,0 +1,4 @@
+# Copia este archivo como .dev.vars (no se commitea) y completa tus valores.
+# Client ID/Secret de tu OAuth Client en GCP — ver docs/oauth-setup.md
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-client-secret
