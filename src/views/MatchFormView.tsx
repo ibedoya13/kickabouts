@@ -34,6 +34,7 @@ export function MatchFormView({
         .team-picker { border: 1px solid var(--kb-border); border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }
         .team-picker legend { color: var(--kb-field-green); font-weight: 600; padding: 0 0.25rem; }
         .team-picker label { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+        .player-score { width: 5.5rem; margin-left: auto; background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.15rem 0.3rem; }
         .form-error { color: var(--kb-competition-red); font-weight: 600; margin-bottom: 1rem; }
         .preset-note { color: var(--kb-energetic-yellow); font-weight: 600; margin-bottom: 1rem; }
         .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
@@ -76,6 +77,16 @@ export function MatchFormView({
                   checked={presets?.teamA.includes(user.id) ?? false}
                 />
                 {user.displayName}
+                <input
+                  class="player-score"
+                  type="number"
+                  name={`score_${user.id}`}
+                  placeholder="Puntos"
+                  min="0"
+                  step="1"
+                  title="Puntuación del jugador (habitual 800-2000)"
+                  aria-label={`Puntuación de ${user.displayName}`}
+                />
               </label>
             ))}
           </fieldset>
@@ -90,6 +101,16 @@ export function MatchFormView({
                   checked={presets?.teamB.includes(user.id) ?? false}
                 />
                 {user.displayName}
+                <input
+                  class="player-score"
+                  type="number"
+                  name={`score_${user.id}`}
+                  placeholder="Puntos"
+                  min="0"
+                  step="1"
+                  title="Puntuación del jugador (habitual 800-2000)"
+                  aria-label={`Puntuación de ${user.displayName}`}
+                />
               </label>
             ))}
           </fieldset>

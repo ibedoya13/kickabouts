@@ -40,6 +40,9 @@ function toSpanishMessage(error: ValidationError): string {
   if (/only allowed/i.test(error.message)) {
     return 'Los penales solo se permiten cuando el partido termina empatado.';
   }
+  if (/participant score/i.test(error.message)) {
+    return 'La puntuación de cada jugador debe ser un número entero no negativo (habitual entre 800 y 2000).';
+  }
   if (/non-negative/i.test(error.message)) {
     return 'Los goles y los penales deben ser números enteros no negativos.';
   }
@@ -158,10 +161,12 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
     ...parseParticipantIds(formData.getAll('team_a')).map((userId) => ({
       userId,
       team: 'a' as const,
+      score: parseInteger(formData.get(`score_${userId}`)),
     })),
     ...parseParticipantIds(formData.getAll('team_b')).map((userId) => ({
       userId,
       team: 'b' as const,
+      score: parseInteger(formData.get(`score_${userId}`)),
     })),
   ];
 

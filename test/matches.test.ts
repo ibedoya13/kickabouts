@@ -1,5 +1,5 @@
 import { applyD1Migrations, type D1Migration, env } from 'cloudflare:test';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createMatch,
   getMatch,
@@ -300,6 +300,163 @@ describe('createMatch', () => {
   });
 });
 
+describe('participant scores', () => {
+  // The listMatches assertions below order by played_at across the whole
+  // table, so this describe must not leave match rows behind.
+  afterAll(async () => {
+    await testEnv.DB.prepare('DELETE FROM match_participants').run();
+    await testEnv.DB.prepare('DELETE FROM matches').run();
+  });
+
+  it('stores per-player scores and returns them via getMatch and listMatches', async () => {
+    const id = await createMatch(testEnv.DB, {
+      modality: '2v2',
+      scoreTeamA: 2,
+      scoreTeamB: 2,
+      penaltiesTeamA: 5,
+      penaltiesTeamB: 4,
+      playedAt: '2026-04-01T10:00:00Z',
+      createdBy: user1,
+      participants: [
+        { userId: user1, team: 'a', score: 1850 },
+        { userId: user2, team: 'a', score: 940 },
+        { userId: user3, team: 'b', score: 2000 },
+        { userId: user4, team: 'b', score: 800 },
+      ],
+    });
+
+    const detail = await getMatch(testEnv.DB, id);
+    expect(detail?.teamA).toEqual([
+      {
+        userId: user1,
+        displayName: 'Player One',
+        email: 'p1@kickabouts.test',
+        team: 'a',
+        score: 1850,
+      },
+      {
+        userId: user2,
+        displayName: 'Player Two',
+        email: 'p2@kickabouts.test',
+        team: 'a',
+        score: 940,
+      },
+    ]);
+    expect(detail?.teamB).toEqual([
+      {
+        userId: user3,
+        displayName: 'Player Three',
+        email: 'p3@kickabouts.test',
+        team: 'b',
+        score: 2000,
+      },
+      {
+        userId: user4,
+        displayName: 'Player Four',
+        email: 'p4@kickabouts.test',
+        team: 'b',
+        score: 800,
+      },
+    ]);
+
+    const listed = (await listMatches(testEnv.DB)).find(
+      (match) => match.id === id,
+    );
+    const listedScores = [
+      ...(listed?.teamA ?? []),
+      ...(listed?.teamB ?? []),
+    ].map((participant) => [participant.userId, participant.score]);
+    expect(listedScores).toEqual([
+      [user1, 1850],
+      [user2, 940],
+      [user3, 2000],
+      [user4, 800],
+    ]);
+  });
+
+  it('leaves scores as null when omitted or explicitly null', async () => {
+    const id = await createMatch(testEnv.DB, {
+      modality: '1v1',
+      scoreTeamA: 1,
+      scoreTeamB: 0,
+      playedAt: '2026-04-02T10:00:00Z',
+      createdBy: user1,
+      participants: [
+        { userId: user1, team: 'a' },
+        { userId: user2, team: 'b', score: null },
+      ],
+    });
+
+    const detail = await getMatch(testEnv.DB, id);
+    expect(detail?.teamA[0]?.score).toBeNull();
+    expect(detail?.teamB[0]?.score).toBeNull();
+
+    const listed = (await listMatches(testEnv.DB)).find(
+      (match) => match.id === id,
+    );
+    expect(listed?.teamA[0]?.score).toBeNull();
+    expect(listed?.teamB[0]?.score).toBeNull();
+  });
+
+  it('rejects a negative participant score', async () => {
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '1v1',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-04-03T10:00:00Z',
+        createdBy: user1,
+        participants: [
+          { userId: user1, team: 'a', score: -1 },
+          { userId: user2, team: 'b' },
+        ],
+      }),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '1v1',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-04-03T10:00:00Z',
+        createdBy: user1,
+        participants: [
+          { userId: user1, team: 'a', score: -1 },
+          { userId: user2, team: 'b' },
+        ],
+      }),
+    ).rejects.toThrow(/participant score/i);
+  });
+
+  it('rejects a non-integer participant score', async () => {
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '1v1',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-04-04T10:00:00Z',
+        createdBy: user1,
+        participants: [
+          { userId: user1, team: 'a', score: 1850.5 },
+          { userId: user2, team: 'b' },
+        ],
+      }),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '1v1',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-04-04T10:00:00Z',
+        createdBy: user1,
+        participants: [
+          { userId: user1, team: 'a', score: 1850.5 },
+          { userId: user2, team: 'b' },
+        ],
+      }),
+    ).rejects.toThrow(/participant score/i);
+  });
+});
+
 describe('getMatch', () => {
   it('returns null for a nonexistent match', async () => {
     expect(await getMatch(testEnv.DB, 999999)).toBeNull();
@@ -337,12 +494,14 @@ describe('getMatch', () => {
         displayName: 'Player Two',
         email: 'p2@kickabouts.test',
         team: 'a',
+        score: null,
       },
       {
         userId: user4,
         displayName: 'Player Four',
         email: 'p4@kickabouts.test',
         team: 'a',
+        score: null,
       },
     ]);
     expect(detail?.teamB).toEqual([
@@ -351,12 +510,14 @@ describe('getMatch', () => {
         displayName: 'Player One',
         email: 'p1@kickabouts.test',
         team: 'b',
+        score: null,
       },
       {
         userId: user3,
         displayName: 'Player Three',
         email: 'p3@kickabouts.test',
         team: 'b',
+        score: null,
       },
     ]);
   });

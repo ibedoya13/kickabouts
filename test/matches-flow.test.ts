@@ -203,6 +203,70 @@ describe('POST /matches', () => {
     ]);
   });
 
+  it('persists per-player scores from the form and renders them in Spanish', async () => {
+    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
+    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+
+    const fields: string[][] = [
+      ...twoVsTwoFields([creator.id, teammate.id], [player3, player4]),
+      [`score_${creator.id}`, '1850'],
+      [`score_${teammate.id}`, '940'],
+      [`score_${player3}`, '2000'],
+    ];
+
+    const res = await postMatchForm(fields, await cookieFor(creator));
+    expect(res.status).toBe(302);
+    const matchId = Number(res.headers.get('location')?.split('/')[2]);
+    expect(matchId).toBeGreaterThan(0);
+
+    const { results: participants } = await testEnv.DB.prepare(
+      'SELECT user_id, score FROM match_participants WHERE match_id = ?1 ORDER BY user_id',
+    )
+      .bind(matchId)
+      .all<{ user_id: number; score: number | null }>();
+    expect(participants).toEqual([
+      { user_id: creator.id, score: 1850 },
+      { user_id: teammate.id, score: 940 },
+      { user_id: player3, score: 2000 },
+      { user_id: player4, score: null },
+    ]);
+
+    const detail = await SELF.fetch(`https://example.com/matches/${matchId}`, {
+      headers: { cookie: await cookieFor(creator) },
+    });
+    expect(detail.status).toBe(200);
+    const body = await detail.text();
+    // The scoreboard formats the score with Number.toLocaleString('es-ES');
+    // assert via the same API so the test does not depend on the runtime's
+    // ICU locale data (workerd resolves es-ES without thousand grouping).
+    expect(body).toContain(
+      `Creator User (${(1850).toLocaleString('es-ES')} pts)`,
+    );
+    expect(body).toContain(
+      `Teammate User (${(940).toLocaleString('es-ES')} pts)`,
+    );
+    expect(body).toContain(
+      `Player Three (${(2000).toLocaleString('es-ES')} pts)`,
+    );
+    // A player without a score shows only the display name.
+    expect(body).toContain('Player Four');
+  });
+
+  it('responds 400 in Spanish when a participant score is negative', async () => {
+    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
+    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+
+    const fields: string[][] = [
+      ...twoVsTwoFields([creator.id, teammate.id], [player3, player4]),
+      [`score_${creator.id}`, '-5'],
+    ];
+
+    const res = await postMatchForm(fields, await cookieFor(creator));
+    expect(res.status).toBe(400);
+    expect(await res.text()).toMatch(/puntuaci/i);
+    expect(await countMatches()).toBe(0);
+  });
+
   it('responds 400 in Spanish when a draw has no penalties and saves nothing', async () => {
     const player3 = await seedPlayer('p3@test.dev', 'Player Three');
     const player4 = await seedPlayer('p4@test.dev', 'Player Four');

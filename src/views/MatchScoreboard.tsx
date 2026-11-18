@@ -1,4 +1,4 @@
-import type { MatchDetail } from '../db/matches';
+import type { MatchDetail, ParticipantUser } from '../db/matches';
 
 /**
  * Shared stylesheet for the match scoreboard. Match views render it once and
@@ -35,6 +35,17 @@ function formatPlayedAt(playedAt: string): string {
   }).format(date);
 }
 
+/**
+ * Formats a participant as 'Name (N pts)' with a Spanish-formatted score, or
+ * just the display name when the player has no score.
+ */
+function formatParticipant(player: ParticipantUser): string {
+  if (player.score === null) {
+    return player.displayName;
+  }
+  return `${player.displayName} (${player.score.toLocaleString('es-ES')} pts)`;
+}
+
 interface MatchScoreboardProps {
   match: MatchDetail;
 }
@@ -55,7 +66,7 @@ export function MatchScoreboard({ match }: MatchScoreboardProps) {
       <div class="match-teams">
         <div class="match-team">
           <h4 class="team-a-name">Equipo A</h4>
-          <p>{match.teamA.map((player) => player.displayName).join(', ')}</p>
+          <p>{match.teamA.map(formatParticipant).join(', ')}</p>
         </div>
         <p class="match-score">
           <span class="score-a">{match.scoreTeamA}</span>
@@ -64,7 +75,7 @@ export function MatchScoreboard({ match }: MatchScoreboardProps) {
         </p>
         <div class="match-team">
           <h4 class="team-b-name">Equipo B</h4>
-          <p>{match.teamB.map((player) => player.displayName).join(', ')}</p>
+          <p>{match.teamB.map(formatParticipant).join(', ')}</p>
         </div>
       </div>
       {hasPenalties ? (

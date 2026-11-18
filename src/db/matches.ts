@@ -4,6 +4,8 @@ export type MatchTeam = 'a' | 'b';
 export interface MatchParticipantInput {
   userId: number;
   team: MatchTeam;
+  /** Optional per-player performance score (eFootball, typically 800-2000). */
+  score?: number | null;
 }
 
 export class ValidationError extends Error {}
@@ -24,6 +26,7 @@ export interface ParticipantUser {
   displayName: string;
   email: string;
   team: MatchTeam;
+  score: number | null;
 }
 
 export interface MatchDetail {
@@ -56,6 +59,7 @@ interface ParticipantRow {
   displayName: string;
   email: string;
   team: string;
+  score: number | null;
 }
 
 /** Whether the team sizes match the modality (2v3 accepts both orientations). */
@@ -119,6 +123,19 @@ export async function createMatch(
     }
   }
 
+  for (const participant of args.participants) {
+    const participantScore = participant.score;
+    if (
+      participantScore !== undefined &&
+      participantScore !== null &&
+      !isNonNegativeInteger(participantScore)
+    ) {
+      throw new ValidationError(
+        `Participant score for user ${participant.userId} must be a non-negative integer.`,
+      );
+    }
+  }
+
   const isDraw = args.scoreTeamA === args.scoreTeamB;
   const penaltiesA = args.penaltiesTeamA ?? null;
   const penaltiesB = args.penaltiesTeamB ?? null;
@@ -165,11 +182,11 @@ export async function createMatch(
     matchId = result.meta.last_row_id;
 
     const insertParticipant = db.prepare(
-      'INSERT INTO match_participants (match_id, user_id, team) VALUES (?1, ?2, ?3)',
+      'INSERT INTO match_participants (match_id, user_id, team, score) VALUES (?1, ?2, ?3, ?4)',
     );
     await db.batch(
       args.participants.map((p) =>
-        insertParticipant.bind(matchId, p.userId, p.team),
+        insertParticipant.bind(matchId, p.userId, p.team, p.score ?? null),
       ),
     );
   } catch (error) {
@@ -183,6 +200,14 @@ export async function createMatch(
     ) {
       throw new ValidationError(
         'FOREIGN KEY constraint failed: some of the participants (or the creator) do not exist.',
+      );
+    }
+    if (
+      error instanceof Error &&
+      error.message.includes('CHECK constraint failed')
+    ) {
+      throw new ValidationError(
+        'CHECK constraint failed: one of the provided values is not allowed.',
       );
     }
     throw error;
@@ -208,7 +233,7 @@ export async function getMatch(
 
   const { results } = await db
     .prepare(
-      'SELECT mp.user_id AS userId, u.display_name AS displayName, u.email AS email, mp.team AS team FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id = ?1 ORDER BY mp.user_id',
+      'SELECT mp.user_id AS userId, u.display_name AS displayName, u.email AS email, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id = ?1 ORDER BY mp.user_id',
     )
     .bind(id)
     .all<ParticipantRow>();
@@ -221,6 +246,7 @@ export async function getMatch(
       displayName: participant.displayName,
       email: participant.email,
       team: participant.team as MatchTeam,
+      score: participant.score,
     };
     if (participant.team === 'a') {
       teamA.push(user);
@@ -261,7 +287,7 @@ export async function listMatches(
   const placeholders = rows.map(() => '?').join(', ');
   const { results: participants } = await db
     .prepare(
-      `SELECT mp.match_id AS matchId, mp.user_id AS userId, u.display_name AS displayName, u.email AS email, mp.team AS team FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id IN (${placeholders}) ORDER BY mp.user_id`,
+      `SELECT mp.match_id AS matchId, mp.user_id AS userId, u.display_name AS displayName, u.email AS email, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id IN (${placeholders}) ORDER BY mp.user_id`,
     )
     .bind(...rows.map((row) => row.id))
     .all<ParticipantRow>();
@@ -274,6 +300,7 @@ export async function listMatches(
       displayName: participant.displayName,
       email: participant.email,
       team: participant.team as MatchTeam,
+      score: participant.score,
     });
     participantsByMatch.set(participant.matchId, list);
   }
