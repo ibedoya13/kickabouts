@@ -28,6 +28,15 @@ function toSpanishMessage(error: ValidationError): string {
   if (/duplicate/i.test(error.message)) {
     return 'Un jugador no puede estar en los dos equipos.';
   }
+  if (/online rivals are not supported/i.test(error.message)) {
+    return 'El modo 1v1 no admite rivales en línea.';
+  }
+  if (/only accept participants in team a/i.test(error.message)) {
+    return 'Para un partido contra rivales en línea solo se registran los jugadores del Equipo A.';
+  }
+  if (/composition.*online rivals/i.test(error.message)) {
+    return 'La cantidad de jugadores de la cuadrilla no coincide con la modalidad seleccionada para rivales en línea.';
+  }
   if (/composition/i.test(error.message)) {
     return 'La cantidad de jugadores por equipo no coincide con la modalidad seleccionada.';
   }
@@ -157,18 +166,28 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
       ? playedAtRaw.trim()
       : new Date().toISOString();
 
-  const participants = [
-    ...parseParticipantIds(formData.getAll('team_a')).map((userId) => ({
-      userId,
-      team: 'a' as const,
-      score: parseInteger(formData.get(`score_${userId}`)),
-    })),
-    ...parseParticipantIds(formData.getAll('team_b')).map((userId) => ({
-      userId,
-      team: 'b' as const,
-      score: parseInteger(formData.get(`score_${userId}`)),
-    })),
-  ];
+  // Online rivals: team B is anonymous, so only team_a checkboxes (and their
+  // scores) are parsed; any stale team_b value from the browser is ignored.
+  const vsOnline = formData.get('vs_online') === '1';
+  const teamAIds = parseParticipantIds(formData.getAll('team_a'));
+  const participants = vsOnline
+    ? teamAIds.map((userId) => ({
+        userId,
+        team: 'a' as const,
+        score: parseInteger(formData.get(`score_${userId}`)),
+      }))
+    : [
+        ...teamAIds.map((userId) => ({
+          userId,
+          team: 'a' as const,
+          score: parseInteger(formData.get(`score_${userId}`)),
+        })),
+        ...parseParticipantIds(formData.getAll('team_b')).map((userId) => ({
+          userId,
+          team: 'b' as const,
+          score: parseInteger(formData.get(`score_${userId}`)),
+        })),
+      ];
 
   try {
     const matchId = await createMatch(c.env.DB, {
@@ -180,6 +199,7 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
       playedAt,
       createdBy: user.id,
       participants,
+      vsOnline,
     });
     return c.redirect(`/matches/${matchId}`);
   } catch (error) {

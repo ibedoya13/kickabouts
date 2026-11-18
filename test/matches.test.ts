@@ -300,6 +300,232 @@ describe('createMatch', () => {
   });
 });
 
+describe('online rivals (vsOnline)', () => {
+  // listMatches orders by played_at across the whole table, so this describe
+  // must not leave match rows behind either.
+  afterAll(async () => {
+    await testEnv.DB.prepare('DELETE FROM match_participants').run();
+    await testEnv.DB.prepare('DELETE FROM matches').run();
+  });
+
+  it('creates a 2v2 online match with 2 registered players, all in team a', async () => {
+    const id = await createMatch(testEnv.DB, {
+      modality: '2v2',
+      scoreTeamA: 3,
+      scoreTeamB: 1,
+      playedAt: '2026-01-20T10:00:00Z',
+      createdBy: user1,
+      vsOnline: true,
+      participants: [
+        { userId: user1, team: 'a' },
+        { userId: user2, team: 'a' },
+      ],
+    });
+    expect(id).toBeGreaterThan(0);
+
+    const detail = await getMatch(testEnv.DB, id);
+    expect(detail?.vsOnline).toBe(true);
+    expect(detail?.teamA.map((p) => p.userId)).toEqual([user1, user2]);
+    expect(detail?.teamB).toEqual([]);
+  });
+
+  it('creates a 2v3 online match with 2 registered players', async () => {
+    const id = await createMatch(testEnv.DB, {
+      modality: '2v3',
+      scoreTeamA: 2,
+      scoreTeamB: 0,
+      playedAt: '2026-01-21T10:00:00Z',
+      createdBy: user1,
+      vsOnline: true,
+      participants: [
+        { userId: user1, team: 'a' },
+        { userId: user2, team: 'a' },
+      ],
+    });
+    const detail = await getMatch(testEnv.DB, id);
+    expect(detail?.vsOnline).toBe(true);
+    expect(detail?.modality).toBe('2v3');
+    expect(detail?.teamA).toHaveLength(2);
+    expect(detail?.teamB).toEqual([]);
+  });
+
+  it('creates a 2v3 online match with 3 registered players', async () => {
+    const id = await createMatch(testEnv.DB, {
+      modality: '2v3',
+      scoreTeamA: 4,
+      scoreTeamB: 2,
+      playedAt: '2026-01-22T10:00:00Z',
+      createdBy: user1,
+      vsOnline: true,
+      participants: [
+        { userId: user1, team: 'a' },
+        { userId: user2, team: 'a' },
+        { userId: user3, team: 'a' },
+      ],
+    });
+    const detail = await getMatch(testEnv.DB, id);
+    expect(detail?.vsOnline).toBe(true);
+    expect(detail?.teamA).toHaveLength(3);
+    expect(detail?.teamB).toEqual([]);
+  });
+
+  it('creates a 3v3 online match with 3 registered players', async () => {
+    const id = await createMatch(testEnv.DB, {
+      modality: '3v3',
+      scoreTeamA: 5,
+      scoreTeamB: 4,
+      playedAt: '2026-01-23T10:00:00Z',
+      createdBy: user1,
+      vsOnline: true,
+      participants: [
+        { userId: user1, team: 'a' },
+        { userId: user2, team: 'a' },
+        { userId: user3, team: 'a' },
+      ],
+    });
+    const detail = await getMatch(testEnv.DB, id);
+    expect(detail?.vsOnline).toBe(true);
+    expect(detail?.modality).toBe('3v3');
+    expect(detail?.teamA).toHaveLength(3);
+    expect(detail?.teamB).toEqual([]);
+  });
+
+  it('round-trips vsOnline through getMatch and listMatches (false by default)', async () => {
+    const onlineId = await createMatch(testEnv.DB, {
+      modality: '2v2',
+      scoreTeamA: 1,
+      scoreTeamB: 0,
+      playedAt: '2026-01-24T10:00:00Z',
+      createdBy: user1,
+      vsOnline: true,
+      participants: [
+        { userId: user1, team: 'a' },
+        { userId: user2, team: 'a' },
+      ],
+    });
+    const registeredId = await createMatch(testEnv.DB, {
+      modality: '2v2',
+      scoreTeamA: 2,
+      scoreTeamB: 0,
+      playedAt: '2026-01-24T11:00:00Z',
+      createdBy: user1,
+      participants: [
+        { userId: user1, team: 'a' },
+        { userId: user2, team: 'a' },
+        { userId: user3, team: 'b' },
+        { userId: user4, team: 'b' },
+      ],
+    });
+
+    expect((await getMatch(testEnv.DB, onlineId))?.vsOnline).toBe(true);
+    expect((await getMatch(testEnv.DB, registeredId))?.vsOnline).toBe(false);
+
+    const listed = await listMatches(testEnv.DB);
+    expect(listed.find((match) => match.id === onlineId)?.vsOnline).toBe(true);
+    expect(listed.find((match) => match.id === registeredId)?.vsOnline).toBe(
+      false,
+    );
+  });
+
+  it('rejects a 1v1 match against online rivals and leaves no orphan', async () => {
+    const before = await countMatches();
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '1v1',
+        scoreTeamA: 2,
+        scoreTeamB: 1,
+        playedAt: '2026-01-25T10:00:00Z',
+        createdBy: user1,
+        vsOnline: true,
+        participants: [{ userId: user1, team: 'a' }],
+      }),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '1v1',
+        scoreTeamA: 2,
+        scoreTeamB: 1,
+        playedAt: '2026-01-25T10:00:00Z',
+        createdBy: user1,
+        vsOnline: true,
+        participants: [{ userId: user1, team: 'a' }],
+      }),
+    ).rejects.toThrow(/online rivals are not supported/i);
+    expect(await countMatches()).toBe(before);
+  });
+
+  it('rejects online matches with participants in team b', async () => {
+    const before = await countMatches();
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '2v2',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-01-26T10:00:00Z',
+        createdBy: user1,
+        vsOnline: true,
+        participants: [
+          { userId: user1, team: 'a' },
+          { userId: user2, team: 'a' },
+          { userId: user3, team: 'b' },
+        ],
+      }),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '2v2',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-01-26T10:00:00Z',
+        createdBy: user1,
+        vsOnline: true,
+        participants: [
+          { userId: user1, team: 'a' },
+          { userId: user2, team: 'a' },
+          { userId: user3, team: 'b' },
+        ],
+      }),
+    ).rejects.toThrow(/only accept participants in team a/i);
+    expect(await countMatches()).toBe(before);
+  });
+
+  it('rejects online matches with a wrong team a size', async () => {
+    const before = await countMatches();
+    // 2v2 online with 3 registered players.
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '2v2',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-01-27T10:00:00Z',
+        createdBy: user1,
+        vsOnline: true,
+        participants: [
+          { userId: user1, team: 'a' },
+          { userId: user2, team: 'a' },
+          { userId: user3, team: 'a' },
+        ],
+      }),
+    ).rejects.toThrow(/composition.*online rivals/i);
+    // 3v3 online with 2 registered players.
+    await expect(
+      createMatch(testEnv.DB, {
+        modality: '3v3',
+        scoreTeamA: 1,
+        scoreTeamB: 0,
+        playedAt: '2026-01-27T11:00:00Z',
+        createdBy: user1,
+        vsOnline: true,
+        participants: [
+          { userId: user1, team: 'a' },
+          { userId: user2, team: 'a' },
+        ],
+      }),
+    ).rejects.toThrow(/composition.*online rivals/i);
+    expect(await countMatches()).toBe(before);
+  });
+});
+
 describe('participant scores', () => {
   // The listMatches assertions below order by played_at across the whole
   // table, so this describe must not leave match rows behind.

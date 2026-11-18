@@ -9,6 +9,7 @@ export const matchStyles = `
   .match-card { border: 1px solid var(--kb-border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
   .match-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
   .match-modality { background: var(--kb-medium-gray); color: var(--kb-pure-white); border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.8rem; font-weight: 600; }
+  .online-badge { background: var(--kb-energetic-yellow); color: var(--kb-dark-background); border-radius: 999px; padding: 0.05rem 0.45rem; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; margin-left: 0.4rem; vertical-align: middle; }
   .match-date { color: var(--kb-fg-muted); font-size: 0.85rem; }
   .match-teams { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .match-team { flex: 1; min-width: 0; }
@@ -60,7 +61,10 @@ export function MatchScoreboard({ match }: MatchScoreboardProps) {
   return (
     <article class="match-card">
       <header class="match-header">
-        <span class="match-modality">{match.modality}</span>
+        <span class="match-modality">
+          {match.modality}
+          {match.vsOnline ? <span class="online-badge">online</span> : null}
+        </span>
         <time datetime={match.playedAt}>{formatPlayedAt(match.playedAt)}</time>
       </header>
       <div class="match-teams">
@@ -75,7 +79,11 @@ export function MatchScoreboard({ match }: MatchScoreboardProps) {
         </p>
         <div class="match-team">
           <h4 class="team-b-name">Equipo B</h4>
-          <p>{match.teamB.map(formatParticipant).join(', ')}</p>
+          {match.vsOnline ? (
+            <p>Rivales en línea</p>
+          ) : (
+            <p>{match.teamB.map(formatParticipant).join(', ')}</p>
+          )}
         </div>
       </div>
       {hasPenalties ? (

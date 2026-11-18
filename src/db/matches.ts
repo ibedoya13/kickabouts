@@ -19,6 +19,8 @@ export interface CreateMatchArgs {
   playedAt: string;
   createdBy: number;
   participants: MatchParticipantInput[];
+  /** True when team B is anonymous online rivals (no user rows). */
+  vsOnline?: boolean;
 }
 
 export interface ParticipantUser {
@@ -40,6 +42,8 @@ export interface MatchDetail {
   createdBy: number;
   teamA: ParticipantUser[];
   teamB: ParticipantUser[];
+  /** True when team B is anonymous online rivals (no user rows). */
+  vsOnline: boolean;
 }
 
 interface MatchRow {
@@ -51,6 +55,7 @@ interface MatchRow {
   penalties_team_b: number | null;
   played_at: string;
   created_by: number;
+  vs_online: number;
 }
 
 interface ParticipantRow {
@@ -80,6 +85,23 @@ function compositionMatches(
   }
 }
 
+/**
+ * Whether the registered-player count is valid against anonymous online
+ * rivals (all participants go in team a; 1v1 has no online variant).
+ */
+function onlineCompositionMatches(modality: Modality, countA: number): boolean {
+  switch (modality) {
+    case '1v1':
+      return false;
+    case '2v2':
+      return countA === 2;
+    case '2v3':
+      return countA === 2 || countA === 3;
+    case '3v3':
+      return countA === 3;
+  }
+}
+
 /** Whether value is an integer >= 0. */
 function isNonNegativeInteger(value: number): boolean {
   return Number.isInteger(value) && value >= 0;
@@ -95,6 +117,7 @@ export async function createMatch(
 ): Promise<number> {
   const countA = args.participants.filter((p) => p.team === 'a').length;
   const countB = args.participants.length - countA;
+  const vsOnline = args.vsOnline ?? false;
 
   const seen = new Set<number>();
   for (const participant of args.participants) {
@@ -106,7 +129,25 @@ export async function createMatch(
     seen.add(participant.userId);
   }
 
-  if (!compositionMatches(args.modality, countA, countB)) {
+  if (vsOnline && args.modality === '1v1') {
+    throw new ValidationError(
+      'Online rivals are not supported in modality 1v1.',
+    );
+  }
+
+  if (vsOnline && countB > 0) {
+    throw new ValidationError(
+      'Matches against online rivals only accept participants in team a.',
+    );
+  }
+
+  if (vsOnline) {
+    if (!onlineCompositionMatches(args.modality, countA)) {
+      throw new ValidationError(
+        `Invalid composition for modality ${args.modality} against online rivals: got ${countA} player(s) in team a.`,
+      );
+    }
+  } else if (!compositionMatches(args.modality, countA, countB)) {
     throw new ValidationError(
       `Invalid composition for modality ${args.modality}: got ${countA} player(s) in team a and ${countB} player(s) in team b.`,
     );
@@ -167,7 +208,7 @@ export async function createMatch(
   try {
     const result = await db
       .prepare(
-        'INSERT INTO matches (modality, score_team_a, score_team_b, penalties_team_a, penalties_team_b, played_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+        'INSERT INTO matches (modality, score_team_a, score_team_b, penalties_team_a, penalties_team_b, played_at, created_by, vs_online) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)',
       )
       .bind(
         args.modality,
@@ -177,6 +218,7 @@ export async function createMatch(
         penaltiesB,
         args.playedAt,
         args.createdBy,
+        vsOnline ? 1 : 0,
       )
       .run();
     matchId = result.meta.last_row_id;
@@ -223,7 +265,7 @@ export async function getMatch(
 ): Promise<MatchDetail | null> {
   const row = await db
     .prepare(
-      'SELECT id, modality, score_team_a, score_team_b, penalties_team_a, penalties_team_b, played_at, created_by FROM matches WHERE id = ?1',
+      'SELECT id, modality, score_team_a, score_team_b, penalties_team_a, penalties_team_b, played_at, created_by, vs_online FROM matches WHERE id = ?1',
     )
     .bind(id)
     .first<MatchRow>();
@@ -266,6 +308,7 @@ export async function getMatch(
     createdBy: row.created_by,
     teamA,
     teamB,
+    vsOnline: row.vs_online === 1,
   };
 }
 
@@ -275,7 +318,7 @@ export async function listMatches(
   limit?: number,
 ): Promise<MatchDetail[]> {
   const query =
-    'SELECT id, modality, score_team_a, score_team_b, penalties_team_a, penalties_team_b, played_at, created_by FROM matches ORDER BY played_at DESC, id DESC';
+    'SELECT id, modality, score_team_a, score_team_b, penalties_team_a, penalties_team_b, played_at, created_by, vs_online FROM matches ORDER BY played_at DESC, id DESC';
   const { results: rows } =
     limit === undefined
       ? await db.prepare(query).all<MatchRow>()
@@ -318,6 +361,7 @@ export async function listMatches(
       createdBy: row.created_by,
       teamA: participants.filter((p) => p.team === 'a'),
       teamB: participants.filter((p) => p.team === 'b'),
+      vsOnline: row.vs_online === 1,
     };
   });
 }

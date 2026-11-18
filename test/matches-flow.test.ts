@@ -341,3 +341,154 @@ describe('GET /matches/:id', () => {
     expect(await res.text()).toContain('Partido no encontrado');
   });
 });
+
+describe('matches against online rivals', () => {
+  it('renders the rivals radio group with the team B hint on the form', async () => {
+    const res = await SELF.fetch('https://example.com/matches/new', {
+      headers: { cookie: await cookieFor(creator) },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('Jugadores registrados');
+    expect(body).toContain('Rivales en línea');
+    expect(body).toContain(
+      'Solo para rivales registrados — ignora este equipo si eliges rivales en línea',
+    );
+    expect(body).toContain('name="vs_online"');
+  });
+
+  it('records a 2v2 online match with only team a players and shows Rivales en línea', async () => {
+    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
+
+    const fields: string[][] = [
+      ['modality', '2v2'],
+      ['vs_online', '1'],
+      ['team_a', String(creator.id)],
+      ['team_a', String(teammate.id)],
+      // Stale team_b checkbox: the form hides it in online mode, so the route
+      // must ignore it even if the browser still submits it.
+      ['team_b', String(player3)],
+      ['score_team_a', '3'],
+      ['score_team_b', '1'],
+      ['played_at', '2026-03-02'],
+    ];
+
+    const res = await postMatchForm(fields, await cookieFor(creator));
+    expect(res.status).toBe(302);
+    const matchId = Number(res.headers.get('location')?.split('/')[2]);
+    expect(matchId).toBeGreaterThan(0);
+
+    const match = await testEnv.DB.prepare(
+      'SELECT vs_online, modality, score_team_a, score_team_b, played_at, created_by FROM matches WHERE id = ?1',
+    )
+      .bind(matchId)
+      .first<{
+        vs_online: number;
+        modality: string;
+        score_team_a: number;
+        score_team_b: number;
+        played_at: string;
+        created_by: number;
+      }>();
+    expect(match).toEqual({
+      vs_online: 1,
+      modality: '2v2',
+      score_team_a: 3,
+      score_team_b: 1,
+      played_at: '2026-03-02',
+      created_by: creator.id,
+    });
+
+    const { results: participants } = await testEnv.DB.prepare(
+      'SELECT user_id, team FROM match_participants WHERE match_id = ?1 ORDER BY user_id',
+    )
+      .bind(matchId)
+      .all<{ user_id: number; team: string }>();
+    expect(participants).toEqual([
+      { user_id: creator.id, team: 'a' },
+      { user_id: teammate.id, team: 'a' },
+    ]);
+
+    const detail = await SELF.fetch(`https://example.com/matches/${matchId}`, {
+      headers: { cookie: await cookieFor(creator) },
+    });
+    expect(detail.status).toBe(200);
+    const body = await detail.text();
+    expect(body).toContain('Rivales en línea');
+    expect(body).toContain('online-badge');
+  });
+
+  it('records an online draw with penalties and persists them', async () => {
+    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
+
+    const fields: string[][] = [
+      ['modality', '2v3'],
+      ['vs_online', '1'],
+      ['team_a', String(creator.id)],
+      ['team_a', String(teammate.id)],
+      ['team_a', String(player3)],
+      ['score_team_a', '1'],
+      ['score_team_b', '1'],
+      ['penalties_team_a', '4'],
+      ['penalties_team_b', '3'],
+      ['played_at', '2026-03-03'],
+    ];
+
+    const res = await postMatchForm(fields, await cookieFor(creator));
+    expect(res.status).toBe(302);
+    const matchId = Number(res.headers.get('location')?.split('/')[2]);
+    expect(matchId).toBeGreaterThan(0);
+
+    const match = await testEnv.DB.prepare(
+      'SELECT vs_online, penalties_team_a, penalties_team_b FROM matches WHERE id = ?1',
+    )
+      .bind(matchId)
+      .first<{
+        vs_online: number;
+        penalties_team_a: number;
+        penalties_team_b: number;
+      }>();
+    expect(match).toEqual({
+      vs_online: 1,
+      penalties_team_a: 4,
+      penalties_team_b: 3,
+    });
+
+    const { results: participants } = await testEnv.DB.prepare(
+      'SELECT user_id, team FROM match_participants WHERE match_id = ?1 ORDER BY user_id',
+    )
+      .bind(matchId)
+      .all<{ user_id: number; team: string }>();
+    expect(participants).toEqual([
+      { user_id: creator.id, team: 'a' },
+      { user_id: teammate.id, team: 'a' },
+      { user_id: player3, team: 'a' },
+    ]);
+
+    const detail = await SELF.fetch(`https://example.com/matches/${matchId}`, {
+      headers: { cookie: await cookieFor(creator) },
+    });
+    expect(detail.status).toBe(200);
+    const body = await detail.text();
+    expect(body).toContain('Rivales en línea');
+    expect(body).toContain('(4 - 3 pen)');
+  });
+
+  it('responds 400 in Spanish when a 1v1 is recorded against online rivals', async () => {
+    const fields: string[][] = [
+      ['modality', '1v1'],
+      ['vs_online', '1'],
+      ['team_a', String(creator.id)],
+      ['score_team_a', '2'],
+      ['score_team_b', '1'],
+      ['played_at', '2026-03-04'],
+    ];
+
+    const res = await postMatchForm(fields, await cookieFor(creator));
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain(
+      'El modo 1v1 no admite rivales en línea.',
+    );
+    expect(await countMatches()).toBe(0);
+  });
+});

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# add-user.sh — registers a user in the kickabouts D1 database (remote by default).
+#
+# Usage:
+#   ./scripts/add-user.sh [--local] <email> <display_name> [player|admin]
+#   ./scripts/add-user.sh [--local] list
+#
+# Examples:
+#   ./scripts/add-user.sh carlos@amarre.com Carlos            # player (default)
+#   ./scripts/add-user.sh luis@amarre.com Luis admin          # administrator
+#   ./scripts/add-user.sh --local carlos@amarre.com Carlos    # local dev DB
+#   ./scripts/add-user.sh list                                # list remote users
+#
+# The google_sub starts NULL and is linked on the user's first Google login.
+
+set -uo pipefail
+
+DB="kickabouts-db"
+TARGET="--remote"
+[ "${1:-}" = "--local" ] && { TARGET="--local"; shift; }
+
+EMAIL_PATTERN='^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+escape_sql() { printf "%s" "$1" | sed "s/'/''/g"; }
+
+run() { npx wrangler d1 execute "$DB" $TARGET --command "$1"; }
+
+if [ "${1:-}" = "list" ]; then
+  echo "Usuarios en $DB ($TARGET):"
+  run "SELECT id, email, display_name, role, google_sub IS NOT NULL AS logged_in FROM users ORDER BY id"
+  exit 0
+fi
+
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+  echo "Uso: ./scripts/add-user.sh [--local] <email> <nombre> [player|admin] | ./scripts/add-user.sh [--local] list" >&2
+  exit 1
+fi
+
+EMAIL="$1"
+NAME="$2"
+ROLE="${3:-player}"
+
+if ! [[ $EMAIL =~ $EMAIL_PATTERN ]]; then
+  echo "Error: '$EMAIL' no es un correo válido." >&2
+  exit 1
+fi
+
+if [ -z "$NAME" ]; then
+  echo "Error: el nombre no puede estar vacío." >&2
+  exit 1
+fi
+
+case "$ROLE" in
+  player | admin) ;;
+  *) echo "Error: el rol debe ser 'player' o 'admin' (recibido: '$ROLE')." >&2; exit 1 ;;
+esac
+
+ESCAPED_NAME=$(escape_sql "$NAME")
+ESCAPED_EMAIL=$(escape_sql "$EMAIL")
+
+# Duplicate check: report instead of relying on a failed INSERT.
+EXISTING=$(npx wrangler d1 execute "$DB" $TARGET --json --command \
+  "SELECT COUNT(*) AS n FROM users WHERE email = '$ESCAPED_EMAIL'" 2>/dev/null |
+  node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const i=d.indexOf('[');try{const j=JSON.parse(d.slice(i));console.log(j[0].results[0].n ?? 0)}catch{console.log(0)}})")
+
+if [ "${EXISTING:-0}" != "0" ]; then
+  echo "El usuario $EMAIL ya está registrado en $DB ($TARGET). Nada que hacer."
+  exit 0
+fi
+
+INSERT_ERR=$(run "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, '$ESCAPED_EMAIL', '$ESCAPED_NAME', '$ROLE')" 2>&1 >/dev/null) || true
+
+if echo "$INSERT_ERR" | grep -q "UNIQUE constraint failed"; then
+  echo "El usuario $EMAIL ya está registrado en $DB ($TARGET). Nada que hacer."
+  exit 0
+fi
+
+if [ -n "$INSERT_ERR" ]; then
+  echo "Error al insertar el usuario:" >&2
+  echo "$INSERT_ERR" >&2
+  exit 1
+fi
+
+echo "Usuario registrado en $DB ($TARGET): $EMAIL — $NAME (rol: $ROLE)"
+echo "google_sub quedará enlazado en su primer inicio de sesión con Google."

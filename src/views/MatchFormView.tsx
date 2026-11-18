@@ -18,6 +18,29 @@ interface MatchFormViewProps {
   presets?: MatchFormPresets;
 }
 
+/**
+ * Dependency-free script that hides the team B picker while the 'Rivales en
+ * línea' radio is selected (anonymous rivals have no registered players).
+ * Uses the RadioNodeList value API so the markup stays clean.
+ */
+const rivalsToggleScript = `(function () {
+  var form = document.querySelector('form[action="/matches"]');
+  if (!form) return;
+  var teamB = form.querySelector('[data-team-b]');
+  var rivals = form.elements.vs_online;
+  if (rivals && !rivals.value) {
+    rivals.value = '0';
+  }
+  function sync() {
+    var online = !!rivals && rivals.value === '1';
+    if (teamB) teamB.hidden = online;
+  }
+  Array.prototype.forEach.call(rivals, function (radio) {
+    radio.addEventListener('change', sync);
+  });
+  sync();
+})();`;
+
 /** Form to record a new match: modality, team checkboxes, scores and date. */
 export function MatchFormView({
   users,
@@ -34,6 +57,7 @@ export function MatchFormView({
         .team-picker { border: 1px solid var(--kb-border); border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }
         .team-picker legend { color: var(--kb-field-green); font-weight: 600; padding: 0 0.25rem; }
         .team-picker label { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+        .team-hint { color: var(--kb-fg-muted); font-size: 0.8rem; margin: 0 0 0.5rem; }
         .player-score { width: 5.5rem; margin-left: auto; background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.15rem 0.3rem; }
         .form-error { color: var(--kb-competition-red); font-weight: 600; margin-bottom: 1rem; }
         .preset-note { color: var(--kb-energetic-yellow); font-weight: 600; margin-bottom: 1rem; }
@@ -51,6 +75,27 @@ export function MatchFormView({
           <p>No hay jugadores registrados todavía.</p>
         ) : null}
         <form method="post" action="/matches">
+          <fieldset class="team-picker">
+            <legend>Rivales</legend>
+            <label>
+              <input
+                type="radio"
+                name="vs_online"
+                value="0"
+                checked={presets === undefined}
+              />
+              Jugadores registrados
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="vs_online"
+                value="1"
+                disabled={presets !== undefined}
+              />
+              Rivales en línea
+            </label>
+          </fieldset>
           <label class="field">
             Modalidad
             <select name="modality" required>
@@ -90,8 +135,12 @@ export function MatchFormView({
               </label>
             ))}
           </fieldset>
-          <fieldset class="team-picker">
+          <fieldset class="team-picker" data-team-b>
             <legend>Equipo B</legend>
+            <p class="team-hint">
+              Solo para rivales registrados — ignora este equipo si eliges
+              rivales en línea
+            </p>
             {users.map((user) => (
               <label key={user.id}>
                 <input
@@ -138,6 +187,7 @@ export function MatchFormView({
             Guardar partido
           </button>
         </form>
+        <script dangerouslySetInnerHTML={{ __html: rivalsToggleScript }} />
       </div>
     </Layout>
   );

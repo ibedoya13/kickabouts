@@ -44,6 +44,20 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
 
    Solo aplica en local — nunca ejecutes ese archivo contra la base remota.
 
+## Gestión de usuarios
+
+- **En producción**: script `scripts/add-user.sh` — registra usuarios en la D1 remota sin entrar a la app:
+
+  ```bash
+  ./scripts/add-user.sh jugador@amarre.com "Nombre"            # rol player (default)
+  ./scripts/add-user.sh jefe@amarre.com "Nombre" admin         # rol admin
+  ./scripts/add-user.sh list                                   # listar usuarios remotos
+  ```
+
+  Con `--local` opera sobre la base de desarrollo. El `google_sub` se enlaza en el primer login de cada usuario.
+
+- **Desde la app**: un admin también puede dar de alta y eliminar usuarios en `/users`.
+
 ## Estructura
 
 ```
