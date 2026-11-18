@@ -6,6 +6,7 @@ import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 import { readSessionUser } from './auth/session';
 import { authRoutes } from './routes/auth';
+import { drawsRoutes } from './routes/draws';
 import { matchesRoutes } from './routes/matches';
 import { usersRoutes } from './routes/users';
 import type { AppEnv } from './types';
@@ -45,6 +46,9 @@ app.route('/', authRoutes);
 
 // Match routes
 app.route('/', matchesRoutes);
+
+// Draw routes
+app.route('/', drawsRoutes);
 
 // User management routes (admin)
 app.route('/', usersRoutes);

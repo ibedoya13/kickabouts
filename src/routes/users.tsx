@@ -8,8 +8,7 @@ import {
   ValidationError,
 } from '../db/users';
 import { verifyOrigin } from '../lib/verifyOrigin';
-import type { AppEnv } from '../types';
-import type { SessionUser } from '../types';
+import type { AppEnv, SessionUser } from '../types';
 import { UsersView } from '../views/UsersView';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -1,15 +1,30 @@
 import { Layout } from '../components/Layout';
+import type { DrawModality } from '../db/draws';
 import type { UserRow } from '../db/users';
 import type { SessionUser } from '../types';
+
+/** Teams preloaded from a coop draw (query param ?draw=<id>). */
+export interface MatchFormPresets {
+  modality: DrawModality;
+  teamA: number[];
+  teamB: number[];
+  drawId: number;
+}
 
 interface MatchFormViewProps {
   users: UserRow[];
   error?: string;
   user?: SessionUser;
+  presets?: MatchFormPresets;
 }
 
 /** Form to record a new match: modality, team checkboxes, scores and date. */
-export function MatchFormView({ users, error, user }: MatchFormViewProps) {
+export function MatchFormView({
+  users,
+  error,
+  user,
+  presets,
+}: MatchFormViewProps) {
   const today = new Date().toISOString().slice(0, 10);
   return (
     <Layout user={user}>
@@ -20,11 +35,17 @@ export function MatchFormView({ users, error, user }: MatchFormViewProps) {
         .team-picker legend { color: var(--kb-field-green); font-weight: 600; padding: 0 0.25rem; }
         .team-picker label { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
         .form-error { color: var(--kb-competition-red); font-weight: 600; margin-bottom: 1rem; }
+        .preset-note { color: var(--kb-energetic-yellow); font-weight: 600; margin-bottom: 1rem; }
         .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
       `}</style>
       <div class="card">
         <h2>Registrar partido</h2>
         {error ? <p class="form-error">{error}</p> : null}
+        {presets ? (
+          <p class="preset-note">
+            Equipos precargados del sorteo #{presets.drawId}
+          </p>
+        ) : null}
         {users.length === 0 ? (
           <p>No hay jugadores registrados todavía.</p>
         ) : null}
@@ -33,16 +54,27 @@ export function MatchFormView({ users, error, user }: MatchFormViewProps) {
             Modalidad
             <select name="modality" required>
               <option value="1v1">1v1</option>
-              <option value="2v2">2v2</option>
-              <option value="2v3">2v3</option>
-              <option value="3v3">3v3</option>
+              <option value="2v2" selected={presets?.modality === '2v2'}>
+                2v2
+              </option>
+              <option value="2v3" selected={presets?.modality === '2v3'}>
+                2v3
+              </option>
+              <option value="3v3" selected={presets?.modality === '3v3'}>
+                3v3
+              </option>
             </select>
           </label>
           <fieldset class="team-picker">
             <legend>Equipo A</legend>
             {users.map((user) => (
               <label key={user.id}>
-                <input type="checkbox" name="team_a" value={user.id} />
+                <input
+                  type="checkbox"
+                  name="team_a"
+                  value={user.id}
+                  checked={presets?.teamA.includes(user.id) ?? false}
+                />
                 {user.displayName}
               </label>
             ))}
@@ -51,7 +83,12 @@ export function MatchFormView({ users, error, user }: MatchFormViewProps) {
             <legend>Equipo B</legend>
             {users.map((user) => (
               <label key={user.id}>
-                <input type="checkbox" name="team_b" value={user.id} />
+                <input
+                  type="checkbox"
+                  name="team_b"
+                  value={user.id}
+                  checked={presets?.teamB.includes(user.id) ?? false}
+                />
                 {user.displayName}
               </label>
             ))}

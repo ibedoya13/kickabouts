@@ -17,6 +17,8 @@ export function MatchListView({ matches, user }: MatchListViewProps) {
         <h2>Historial de partidos</h2>
         <p>
           <a href="/matches/new">Registrar nuevo partido</a>
+          {' · '}
+          <a href="/draws/new">Sortear equipos</a>
         </p>
         {matches.length === 0 ? (
           <p>Todavía no hay partidos registrados. ¡Sumá el primero!</p>

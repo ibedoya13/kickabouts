@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { requireUser } from '../auth/middleware';
 import { Layout } from '../components/Layout';
+import { getDraw } from '../db/draws';
 import {
   createMatch,
   getMatch,
@@ -11,10 +12,9 @@ import {
 } from '../db/matches';
 import { listUsers } from '../db/users';
 import { verifyOrigin } from '../lib/verifyOrigin';
-import type { AppEnv } from '../types';
-import type { SessionUser } from '../types';
+import type { AppEnv, SessionUser } from '../types';
 import { MatchDetailView } from '../views/MatchDetailView';
-import { MatchFormView } from '../views/MatchFormView';
+import { type MatchFormPresets, MatchFormView } from '../views/MatchFormView';
 import { MatchListView } from '../views/MatchListView';
 
 function isModality(value: string): value is Modality {
@@ -55,10 +55,13 @@ async function renderMatchForm(
   user: SessionUser | undefined,
   error?: string,
   status: 200 | 400 = 200,
+  presets?: MatchFormPresets,
 ): Promise<Response> {
   const users = await listUsers(c.env.DB);
   c.status(status);
-  return c.render(<MatchFormView users={users} error={error} user={user} />);
+  return c.render(
+    <MatchFormView users={users} error={error} user={user} presets={presets} />,
+  );
 }
 
 /** Parses an integer from a form field; null when absent or malformed. */
@@ -97,7 +100,25 @@ matchesRoutes.get('/matches', requireUser, async (c) => {
 });
 
 matchesRoutes.get('/matches/new', requireUser, async (c) => {
-  return renderMatchForm(c, c.get('user'));
+  // Optional preload of teams drawn by a coop draw (?draw=<id>); an unknown
+  // or malformed id silently renders the plain form.
+  const drawId = Number.parseInt(c.req.query('draw') ?? '', 10);
+  const draw = Number.isInteger(drawId)
+    ? await getDraw(c.env.DB, drawId)
+    : null;
+  const presets = draw
+    ? {
+        modality: draw.modality,
+        teamA: draw.teams
+          .filter((participant) => participant.team === 'a')
+          .map((participant) => participant.userId),
+        teamB: draw.teams
+          .filter((participant) => participant.team === 'b')
+          .map((participant) => participant.userId),
+        drawId: draw.id,
+      }
+    : undefined;
+  return renderMatchForm(c, c.get('user'), undefined, 200, presets);
 });
 
 matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {

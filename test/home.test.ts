@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createSession } from '../src/auth/session';
 import type { Bindings, SessionUser } from '../src/types';

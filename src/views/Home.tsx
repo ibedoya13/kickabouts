@@ -39,6 +39,11 @@ export function Home({ user }: HomeProps) {
           para el modo cooperativo. El sorteo nunca repite la distribución del
           partido anterior.
         </p>
+        {user ? (
+          <a class="cta-button" href="/draws/new">
+            Sortear equipos
+          </a>
+        ) : null}
       </div>
       <div class="card">
         <h2>Todo queda en el historial</h2>
