@@ -9,7 +9,8 @@
     "types": "wrangler types",
     "test": "vitest run",
     "lint": "biome check .",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "db:seed:local": "wrangler d1 execute kickabouts-db --local --file=scripts/seed-test-users.sql"
   },
   "dependencies": {
     "hono": "^4.13.19"

@@ -210,3 +210,45 @@ describe('POST /users/:id/delete', () => {
     expect(await countUsersByEmail(player.email)).toBe(0);
   });
 });
+
+describe('Origin: null form submissions (Chromium + no-referrer quirk)', () => {
+  it('admits Origin: null beside Sec-Fetch-Site: same-origin', async () => {
+    const res = await SELF.fetch('https://example.com/users', {
+      method: 'POST',
+      headers: {
+        cookie: await cookieFor(admin),
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'null',
+        'sec-fetch-site': 'same-origin',
+      },
+      body: new URLSearchParams({
+        email: 'null-origin@test.dev',
+        display_name: 'Null Origin User',
+        role: 'player',
+      }).toString(),
+      redirect: 'manual',
+    });
+    expect(res.status).toBe(302);
+    expect(await countUsersByEmail('null-origin@test.dev')).toBe(1);
+  });
+
+  it('rejects Origin: null without same-origin fetch metadata', async () => {
+    const res = await SELF.fetch('https://example.com/users', {
+      method: 'POST',
+      headers: {
+        cookie: await cookieFor(admin),
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'null',
+      },
+      body: new URLSearchParams({
+        email: 'opaque-attacker@test.dev',
+        display_name: 'Opaque Attacker',
+        role: 'admin',
+      }).toString(),
+      redirect: 'manual',
+    });
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain('Invalid origin');
+    expect(await countUsersByEmail('opaque-attacker@test.dev')).toBe(0);
+  });
+});

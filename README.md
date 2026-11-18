@@ -36,6 +36,13 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
    npx wrangler d1 execute kickabouts-db --local --command \
      "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'tu-email@gmail.com', 'Tu Nombre', 'admin')"
    ```
+5. (Opcional) Carga 5 jugadores de prueba para validar con una plantilla completa:
+
+   ```bash
+   npm run db:seed:local
+   ```
+
+   Solo aplica en local — nunca ejecutes ese archivo contra la base remota.
 
 ## Estructura
 

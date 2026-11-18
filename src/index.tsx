@@ -16,7 +16,14 @@ const app = new Hono<AppEnv>();
 
 // Middleware
 app.use('*', logger());
-app.use('*', secureHeaders());
+app.use(
+  '*',
+  // referrerPolicy 'same-origin': the secureHeaders default ('no-referrer')
+  // makes Chromium send `Origin: null` on form POSTs, which the CSRF guard
+  // would reject. 'same-origin' keeps referrers private cross-origin while
+  // preserving the Origin header on this app's own form submissions.
+  secureHeaders({ referrerPolicy: 'same-origin' }),
+);
 app.use(
   '/api/*',
   cors({

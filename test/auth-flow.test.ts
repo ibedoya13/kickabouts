@@ -132,13 +132,13 @@ describe('GET /auth/callback', () => {
       }),
     );
 
-    // First login lands on the match list, the app's main view.
+    // First login lands on the landing page.
     const res = await SELF.fetch(
       `https://example.com/auth/callback?state=${state}&code=auth-code-123`,
       { redirect: 'manual' },
     );
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('/matches');
+    expect(res.headers.get('location')).toBe('/');
 
     const cookie = res.headers.get('set-cookie') ?? '';
     expect(cookie).toContain('session_id=');
