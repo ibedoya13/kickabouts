@@ -20,7 +20,7 @@ app.use('*', secureHeaders());
 app.use(
   '/api/*',
   cors({
-    origin: ['https://fulbo.amarrete.com'],
+    origin: ['https://kickabouts.amarrete.com'],
     allowHeaders: ['Content-Type', 'Authorization'],
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     maxAge: 86400,

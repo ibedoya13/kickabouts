@@ -21,7 +21,7 @@ export default defineConfig({
             GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
             GOOGLE_CLIENT_SECRET: 'test-client-secret',
             // Canonical origin: /login asserts the redirect_uri against it.
-            APP_ORIGIN: 'https://fulbo.amarrete.com',
+            APP_ORIGIN: 'https://kickabouts.amarrete.com',
           },
         },
       };

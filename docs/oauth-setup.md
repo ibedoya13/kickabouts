@@ -14,7 +14,7 @@ Kickabouts usa **Authorization Code + PKCE** contra Google, manejado por el prop
 2. **APIs & Services → OAuth consent screen**: tipo _External_, nombre de la app `Kickabouts`, scopes `openid`, `email`, `profile`. En _Test users_ agrega los emails del grupo mientras la app no esté publicada.
 3. **APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application**. Authorized redirect URIs:
    - `http://localhost:8787/auth/callback` (desarrollo)
-   - `https://fulbo.amarrete.com/auth/callback` (producción)
+   - `https://kickabouts.amarrete.com/auth/callback` (producción)
 4. Copia el **Client ID** y el **Client Secret**.
 
 ## Instalación de secretos

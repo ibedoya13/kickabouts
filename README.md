@@ -8,7 +8,7 @@ Registro de resultados de partidos de eFootball entre jugadores registrados (1v1
 - Cloudflare D1 (datos) + KV (sesiones OAuth)
 - Vitest + `@cloudflare/vitest-pool-workers`, Biome, TypeScript
 
-En producción el Worker se sirve en `fulbo.amarrete.com`.
+En producción el Worker se sirve en `kickabouts.amarrete.com`.
 
 ## Comandos
 

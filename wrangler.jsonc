@@ -21,11 +21,11 @@
     }
   ],
   "vars": {
-    "APP_ORIGIN": "https://fulbo.amarrete.com"
+    "APP_ORIGIN": "https://kickabouts.amarrete.com"
   },
   "assets": {
     "directory": "./public",
     "not_found_handling": "none"
   },
-  "routes": [{ "pattern": "fulbo.amarrete.com", "custom_domain": true }]
+  "routes": [{ "pattern": "kickabouts.amarrete.com", "custom_domain": true }]
 }
