@@ -2,9 +2,9 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { PropsWithChildren } from 'hono/jsx';
 import { jsxRenderer } from 'hono/jsx-renderer';
-import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 import { readSessionUser } from './auth/session';
+import { requestLogger } from './lib/logger';
 import { authRoutes } from './routes/auth';
 import { drawsRoutes } from './routes/draws';
 import { matchesRoutes } from './routes/matches';
@@ -15,7 +15,9 @@ import { Home } from './views/Home';
 const app = new Hono<AppEnv>();
 
 // Middleware
-app.use('*', logger());
+// Own logger: Hono's built-in one logs the full URL, which would put the
+// OAuth authorization code in the Workers logs.
+app.use('*', requestLogger);
 app.use(
   '*',
   // referrerPolicy 'same-origin': the secureHeaders default ('no-referrer')

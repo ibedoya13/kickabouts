@@ -7,6 +7,13 @@ import {
   generatePkcePair,
 } from '../auth/oauth';
 import {
+  clearPreAuthCookie,
+  consumePreAuthState,
+  getPreAuthNonce,
+  setPreAuthCookie,
+  storePreAuthState,
+} from '../auth/preauth';
+import {
   createSession,
   destroySession,
   readSessionUser,
@@ -15,8 +22,6 @@ import {
 import type { AppEnv, SessionUser } from '../types';
 import { NotAuthorizedView } from '../views/NotAuthorizedView';
 
-const OAUTH_STATE_PREFIX = 'oauth:state:';
-const OAUTH_STATE_TTL_SECONDS = 600;
 const CALLBACK_PATH = '/auth/callback';
 
 const USER_COLUMNS = 'id, google_sub, email, display_name, role';
@@ -46,15 +51,17 @@ function simpleErrorPage(title: string, message: string): string {
 
 export const authRoutes = new Hono<AppEnv>();
 
-// Step 1 of the OAuth flow: persist a single-use state -> PKCE verifier
-// pair in KV and send the user to Google's authorization endpoint.
+// Step 1 of the OAuth flow: persist a single-use state -> (PKCE verifier,
+// browser nonce) pair in KV and send the user to Google's authorization
+// endpoint. The nonce is also stored in an HttpOnly cookie so the callback
+// can prove the login came from the browser that started it (login CSRF).
 authRoutes.get('/login', async (c) => {
   const state = crypto.randomUUID();
+  const nonce = crypto.randomUUID();
   const { verifier, challenge } = await generatePkcePair();
 
-  await c.env.SESSIONS.put(`${OAUTH_STATE_PREFIX}${state}`, verifier, {
-    expirationTtl: OAUTH_STATE_TTL_SECONDS,
-  });
+  await storePreAuthState(c.env, state, { verifier, nonce });
+  setPreAuthCookie(c, nonce);
 
   const authUrl = buildGoogleAuthUrl({
     clientId: c.env.GOOGLE_CLIENT_ID,
@@ -90,11 +97,8 @@ authRoutes.get('/auth/callback', async (c) => {
     );
   }
 
-  const stateKey = `${OAUTH_STATE_PREFIX}${state}`;
-  const verifier = await c.env.SESSIONS.get(stateKey);
-  // The state is single use: consume it before doing anything else.
-  await c.env.SESSIONS.delete(stateKey);
-  if (!verifier) {
+  const preAuth = await consumePreAuthState(c.env, state);
+  if (!preAuth) {
     return c.html(
       simpleErrorPage(
         'Solicitud inválida',
@@ -104,9 +108,25 @@ authRoutes.get('/auth/callback', async (c) => {
     );
   }
 
+  // Login CSRF guard: the browser that started the login must present the
+  // nonce issued with this state. Without it, an attacker could complete a
+  // login with their own Google account and hand the callback URL to a
+  // victim, who would end up signed in as the attacker.
+  const presentedNonce = getPreAuthNonce(c);
+  clearPreAuthCookie(c);
+  if (!presentedNonce || presentedNonce !== preAuth.nonce) {
+    return c.html(
+      simpleErrorPage(
+        'Solicitud inválida',
+        'El inicio de sesión no se inició en este navegador. Vuelve a iniciar sesión.',
+      ),
+      400,
+    );
+  }
+
   const { idToken } = await exchangeCodeForTokens({
     code,
-    verifier,
+    verifier: preAuth.verifier,
     clientId: c.env.GOOGLE_CLIENT_ID,
     clientSecret: c.env.GOOGLE_CLIENT_SECRET,
     redirectUri: buildCallbackUrl(c),

@@ -5,7 +5,10 @@
   "compatibility_date": "2024-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
-    "enabled": true
+    "enabled": true,
+    // Defense in depth: the Workers platform logs the request URL, and the
+    // OAuth callback carries the authorization code in the query string.
+    "redact_query_string": true
   },
   "d1_databases": [
     {

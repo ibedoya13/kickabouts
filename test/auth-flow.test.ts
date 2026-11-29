@@ -72,11 +72,26 @@ async function seedUser(
     .run();
 }
 
-/** Writes a single-use oauth:state key the way GET /login does. */
-async function seedOauthState(state: string, verifier: string): Promise<void> {
-  await testEnv.SESSIONS.put(`oauth:state:${state}`, verifier, {
-    expirationTtl: 600,
-  });
+/**
+ * Writes a single-use oauth:state key the way GET /login does, together with
+ * the pre-auth cookie the browser would carry.
+ */
+async function seedOauthState(
+  state: string,
+  verifier: string,
+  nonce = 'nonce-for-testing',
+): Promise<string> {
+  await testEnv.SESSIONS.put(
+    `oauth:state:${state}`,
+    JSON.stringify({ verifier, nonce }),
+    { expirationTtl: 600 },
+  );
+  return nonce;
+}
+
+/** Builds the Cookie header carrying the pre-auth nonce. */
+function preAuthCookie(nonce: string): string {
+  return `oauth_preauth=${nonce}`;
 }
 
 beforeAll(async () => {
@@ -115,6 +130,31 @@ describe('GET /login', () => {
     const verifier = await testEnv.SESSIONS.get(`oauth:state:${state}`);
     expect(verifier).toEqual(expect.any(String));
   });
+
+  it('issues an HttpOnly pre-auth cookie bound to the state', async () => {
+    const res = await SELF.fetch('https://example.com/login', {
+      redirect: 'manual',
+    });
+    expect(res.status).toBe(302);
+
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('oauth_preauth=');
+    expect(setCookie).toContain('HttpOnly');
+    // Lax is required: the callback is a top-level GET navigation from Google.
+    expect(setCookie).toContain('SameSite=Lax');
+    expect(setCookie).toContain('Path=/auth/callback');
+    expect(setCookie).toContain('Max-Age=600');
+
+    // The nonce in the cookie is the one stored with the state.
+    const nonce = setCookie.match(/oauth_preauth=([^;]+)/)?.[1];
+    expect(nonce).toBeTruthy();
+
+    const state = new URL(res.headers.get('location') ?? '').searchParams.get(
+      'state',
+    );
+    const stored = await testEnv.SESSIONS.get(`oauth:state:${state}`);
+    expect(JSON.parse(stored ?? '{}')).toMatchObject({ nonce });
+  });
 });
 
 describe('GET /auth/callback', () => {
@@ -122,7 +162,7 @@ describe('GET /auth/callback', () => {
     await seedUser('player@test.dev', null);
 
     const state = 'state-happy-path';
-    await seedOauthState(state, 'pkce-verifier-happy');
+    const nonce = await seedOauthState(state, 'pkce-verifier-happy');
 
     mockTokenEndpoint(
       makeIdToken({
@@ -135,7 +175,7 @@ describe('GET /auth/callback', () => {
     // First login lands on the landing page.
     const res = await SELF.fetch(
       `https://example.com/auth/callback?state=${state}&code=auth-code-123`,
-      { redirect: 'manual' },
+      { redirect: 'manual', headers: { cookie: preAuthCookie(nonce) } },
     );
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/');
@@ -158,7 +198,7 @@ describe('GET /auth/callback', () => {
 
   it('renders the not-authorized view without a session for unregistered emails', async () => {
     const state = 'state-unknown-email';
-    await seedOauthState(state, 'pkce-verifier-unknown');
+    const nonce = await seedOauthState(state, 'pkce-verifier-unknown');
 
     mockTokenEndpoint(
       makeIdToken({
@@ -170,6 +210,7 @@ describe('GET /auth/callback', () => {
 
     const res = await SELF.fetch(
       `https://example.com/auth/callback?state=${state}&code=auth-code-999`,
+      { headers: { cookie: preAuthCookie(nonce) } },
     );
     expect(res.status).toBe(200);
 
@@ -177,8 +218,83 @@ describe('GET /auth/callback', () => {
     expect(body).toContain('stranger@test.dev');
     expect(body).toContain('no está registrada');
 
-    // No session may be created for unregistered users.
-    expect(res.headers.get('set-cookie')).toBeNull();
+    // No session may be created for unregistered users. The response only
+    // carries the Set-Cookie that expires the pre-auth cookie.
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).not.toContain('session_id=');
+    expect(setCookie).toContain('oauth_preauth=;');
+  });
+
+  it('rejects a callback without the pre-auth cookie (login CSRF)', async () => {
+    // The attacker completed a login with their own Google account and
+    // hands the callback URL to the victim. The victim's browser has no
+    // pre-auth cookie, so the callback must not create a session.
+    await seedUser('victim@test.dev', null);
+
+    const state = 'state-login-csrf';
+    await seedOauthState(state, 'pkce-verifier-csrf');
+
+    mockTokenEndpoint(
+      makeIdToken({
+        sub: 'google-sub-attacker',
+        email: 'victim@test.dev',
+        email_verified: true,
+      }),
+    );
+
+    const res = await SELF.fetch(
+      `https://example.com/auth/callback?state=${state}&code=attacker-code`,
+      { redirect: 'manual' },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('no se inició en este navegador');
+
+    // No session cookie may be issued.
+    expect(res.headers.get('set-cookie') ?? '').not.toContain('session_id=');
+  });
+
+  it('rejects a callback whose nonce does not match the state', async () => {
+    await seedUser('victim2@test.dev', null);
+
+    const state = 'state-wrong-nonce';
+    const nonce = await seedOauthState(state, 'pkce-verifier-wrong-nonce');
+
+    mockTokenEndpoint(
+      makeIdToken({
+        sub: 'google-sub-attacker-2',
+        email: 'victim2@test.dev',
+        email_verified: true,
+      }),
+    );
+
+    // The browser presents a nonce that is not the one issued for this state.
+    const res = await SELF.fetch(
+      `https://example.com/auth/callback?state=${state}&code=attacker-code-2`,
+      {
+        redirect: 'manual',
+        headers: { cookie: preAuthCookie(`${nonce}-tampered`) },
+      },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('no se inició en este navegador');
+    expect(res.headers.get('set-cookie') ?? '').not.toContain('session_id=');
+  });
+
+  it('consumes the state even when the nonce does not match', async () => {
+    const state = 'state-consumed-on-failure';
+    const nonce = await seedOauthState(state, 'pkce-verifier-consumed');
+
+    const res = await SELF.fetch(
+      `https://example.com/auth/callback?state=${state}&code=whatever`,
+      {
+        redirect: 'manual',
+        headers: { cookie: preAuthCookie(`${nonce}-tampered`) },
+      },
+    );
+    expect(res.status).toBe(400);
+
+    // The state is single use: it cannot be replayed even after a rejection.
+    expect(await testEnv.SESSIONS.get(`oauth:state:${state}`)).toBeNull();
   });
 });
 
