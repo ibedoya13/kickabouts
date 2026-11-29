@@ -1,5 +1,6 @@
 import { Layout } from '../components/Layout';
 import type { DrawDetail } from '../db/draws';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 
 interface DrawListViewProps {
@@ -9,9 +10,10 @@ interface DrawListViewProps {
 
 /** History of coop draws, newest first (order comes from listDraws). */
 export function DrawListView({ draws, user }: DrawListViewProps) {
+  const nonce = useNonce();
   return (
     <Layout user={user}>
-      <style>{`
+      <style nonce={nonce}>{`
         .draw-card { border: 1px solid var(--kb-border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
         .draw-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
         .draw-modality { background: var(--kb-medium-gray); border: 1px solid var(--kb-border); color: var(--kb-pure-white); border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.8rem; font-weight: 600; }

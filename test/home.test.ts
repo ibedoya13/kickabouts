@@ -1,9 +1,17 @@
-import { env, SELF } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import {
+  applyD1Migrations,
+  type D1Migration,
+  env,
+  SELF,
+} from 'cloudflare:test';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createSession } from '../src/auth/session';
 import type { Bindings, SessionUser } from '../src/types';
 
-const testEnv = env as unknown as Bindings;
+interface TestBindings extends Bindings {
+  TEST_MIGRATIONS: D1Migration[];
+}
+const testEnv = env as unknown as TestBindings;
 
 const user: SessionUser = {
   id: 42,
@@ -12,6 +20,17 @@ const user: SessionUser = {
   displayName: 'Home User',
   role: 'player',
 };
+
+beforeAll(async () => {
+  await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
+  // Sessions are revalidated against the `users` table, so the row must
+  // exist for the session to authenticate.
+  await testEnv.DB.prepare(
+    'INSERT OR REPLACE INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+  )
+    .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+    .run();
+});
 
 describe('GET /', () => {
   it('offers the Google login CTA to anonymous visitors', async () => {

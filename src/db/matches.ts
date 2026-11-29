@@ -65,6 +65,10 @@ interface ParticipantRow {
   score: number | null;
 }
 
+interface ParticipantWithDrawRow extends ParticipantRow {
+  drawId: number;
+}
+
 /** Whether the team sizes match the modality (2v3 accepts both orientations). */
 function compositionMatches(
   modality: Modality,

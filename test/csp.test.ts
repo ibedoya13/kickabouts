@@ -6,7 +6,7 @@ import {
 } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createSession } from '../src/auth/session';
-import type { Bindings, SessionUser } from '../types';
+import type { Bindings, SessionUser } from '../src/types';
 
 interface TestBindings extends Bindings {
   TEST_MIGRATIONS: D1Migration[];
@@ -26,7 +26,13 @@ beforeAll(async () => {
   await testEnv.DB.prepare(
     'INSERT INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
-    .bind(player.id, player.googleSub, player.email, player.displayName, player.role)
+    .bind(
+      player.id,
+      player.googleSub,
+      player.email,
+      player.displayName,
+      player.role,
+    )
     .run();
 });
 

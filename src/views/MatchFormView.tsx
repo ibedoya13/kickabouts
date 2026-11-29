@@ -1,6 +1,7 @@
 import { Layout } from '../components/Layout';
 import type { DrawModality } from '../db/draws';
 import type { PlayerOption } from '../db/users';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 
 /** Teams preloaded from a coop draw (query param ?draw=<id>). */
@@ -48,10 +49,11 @@ export function MatchFormView({
   user,
   presets,
 }: MatchFormViewProps) {
+  const nonce = useNonce();
   const today = new Date().toISOString().slice(0, 10);
   return (
     <Layout user={user}>
-      <style>{`
+      <style nonce={nonce}>{`
         .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
         .field input, .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; }
         .team-picker { border: 1px solid var(--kb-border); border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }
@@ -187,7 +189,10 @@ export function MatchFormView({
             Guardar partido
           </button>
         </form>
-        <script dangerouslySetInnerHTML={{ __html: rivalsToggleScript }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: rivalsToggleScript }}
+        />
       </div>
     </Layout>
   );

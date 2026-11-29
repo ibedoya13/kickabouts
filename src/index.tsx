@@ -4,7 +4,7 @@ import type { PropsWithChildren } from 'hono/jsx';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import { secureHeaders } from 'hono/secure-headers';
 import { readSessionUser } from './auth/session';
-import { cspNonce, contentSecurityPolicy } from './lib/csp';
+import { contentSecurityPolicy, cspNonce } from './lib/csp';
 import { requestLogger } from './lib/logger';
 import { NonceContext } from './lib/nonce';
 import { authRoutes } from './routes/auth';

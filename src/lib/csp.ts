@@ -1,4 +1,6 @@
+import type { Context } from 'hono';
 import { NONCE } from 'hono/secure-headers';
+import type { AppEnv } from '../types';
 
 /**
  * Returns the raw nonce for the current request, generating it on first use.
@@ -8,11 +10,9 @@ import { NONCE } from 'hono/secure-headers';
  * (`'nonce-<base64>'`). The HTML `nonce` attribute needs the bare value, so
  * it is read back from the context.
  */
-export function cspNonce(c: {
-  get: (key: string) => unknown;
-}): string {
+export function cspNonce(c: Context<AppEnv>): string {
   // Ensure the nonce exists (and is cached) before reading it.
-  NONCE(c as never);
+  NONCE(c, 'script-src');
   const nonce = c.get('secureHeadersNonce');
   return typeof nonce === 'string' ? nonce : '';
 }
@@ -30,9 +30,10 @@ export const contentSecurityPolicy = {
   objectSrc: ["'none'"],
   frameAncestors: ["'none'"],
   formAction: ["'self'"],
-  // NONCE returns the value already quoted, ready for the header.
-  scriptSrc: ["'self'", (c: never) => NONCE(c)],
-  styleSrc: ["'self'", (c: never) => NONCE(c)],
+  // NONCE is a CSP option handler: it returns the value already quoted,
+  // ready for the header.
+  scriptSrc: ["'self'", NONCE],
+  styleSrc: ["'self'", NONCE],
   imgSrc: ["'self'", 'data:'],
   connectSrc: ["'self'"],
   fontSrc: ["'self'"],

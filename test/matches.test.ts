@@ -556,14 +556,12 @@ describe('participant scores', () => {
       {
         userId: user1,
         displayName: 'Player One',
-        email: 'p1@kickabouts.test',
         team: 'a',
         score: 1850,
       },
       {
         userId: user2,
         displayName: 'Player Two',
-        email: 'p2@kickabouts.test',
         team: 'a',
         score: 940,
       },
@@ -572,14 +570,12 @@ describe('participant scores', () => {
       {
         userId: user3,
         displayName: 'Player Three',
-        email: 'p3@kickabouts.test',
         team: 'b',
         score: 2000,
       },
       {
         userId: user4,
         displayName: 'Player Four',
-        email: 'p4@kickabouts.test',
         team: 'b',
         score: 800,
       },
@@ -718,14 +714,12 @@ describe('getMatch', () => {
       {
         userId: user2,
         displayName: 'Player Two',
-        email: 'p2@kickabouts.test',
         team: 'a',
         score: null,
       },
       {
         userId: user4,
         displayName: 'Player Four',
-        email: 'p4@kickabouts.test',
         team: 'a',
         score: null,
       },
@@ -734,14 +728,12 @@ describe('getMatch', () => {
       {
         userId: user1,
         displayName: 'Player One',
-        email: 'p1@kickabouts.test',
         team: 'b',
         score: null,
       },
       {
         userId: user3,
         displayName: 'Player Three',
-        email: 'p3@kickabouts.test',
         team: 'b',
         score: null,
       },

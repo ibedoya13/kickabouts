@@ -313,6 +313,13 @@ describe('GET /api/me', () => {
       displayName: 'Test User',
       role: 'player',
     };
+    // Sessions are revalidated against the `users` table, so the row must
+    // exist for the session to authenticate.
+    await testEnv.DB.prepare(
+      'INSERT OR REPLACE INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    )
+      .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+      .run();
     const sessionId = await createSession(testEnv, user);
 
     const res = await SELF.fetch('https://example.com/api/me', {

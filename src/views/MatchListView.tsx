@@ -1,5 +1,6 @@
 import { Layout } from '../components/Layout';
 import type { MatchDetail } from '../db/matches';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 import { MatchScoreboard, matchStyles } from './MatchScoreboard';
 
@@ -10,9 +11,10 @@ interface MatchListViewProps {
 
 /** History of recorded matches, newest first (order comes from listMatches). */
 export function MatchListView({ matches, user }: MatchListViewProps) {
+  const nonce = useNonce();
   return (
     <Layout user={user}>
-      <style>{matchStyles}</style>
+      <style nonce={nonce}>{matchStyles}</style>
       <div class="card">
         <h2>Historial de partidos</h2>
         <p>
