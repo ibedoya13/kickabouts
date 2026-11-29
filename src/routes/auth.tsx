@@ -25,13 +25,13 @@ import { NotAuthorizedView } from '../views/NotAuthorizedView';
 
 const CALLBACK_PATH = '/auth/callback';
 
-const USER_COLUMNS = 'id, google_sub, email, display_name, role';
+const USER_COLUMNS = 'id, google_sub, email, username, role';
 
 interface UserRow {
   id: number;
   google_sub: string | null;
   email: string;
-  display_name: string;
+  username: string;
   role: 'admin' | 'player';
 }
 
@@ -166,7 +166,7 @@ authRoutes.get('/auth/callback', async (c) => {
     id: row.id,
     googleSub: row.google_sub,
     email: row.email,
-    displayName: row.display_name,
+    username: row.username,
     role: row.role,
   };
   const sessionId = await createSession(c.env, user);

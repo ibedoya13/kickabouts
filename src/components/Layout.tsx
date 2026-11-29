@@ -36,6 +36,7 @@ export function Layout({ children, user }: PropsWithChildren<LayoutProps>) {
           .container { max-width: 800px; margin: 0 auto; padding: 2rem; }
           .user-bar { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; font-size: 0.875rem; color: var(--kb-fg-muted); }
           .user-name { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.75rem; background: var(--kb-medium-gray); border: 1px solid var(--kb-border); border-radius: 999px; color: var(--kb-pure-white); }
+          a.user-name:hover { text-decoration: none; border-color: var(--kb-field-green); }
           .user-role { font-size: 0.7rem; color: var(--kb-energetic-yellow); text-transform: uppercase; letter-spacing: 0.05em; }
           .logout-button { background: transparent; color: var(--kb-fg-muted); border: 1px solid var(--kb-border); border-radius: 999px; padding: 0.3rem 0.9rem; cursor: pointer; font-size: 0.875rem; transition: border-color 0.2s ease, color 0.2s ease; }
           .logout-button:hover { border-color: var(--kb-competition-red); color: var(--kb-competition-red); }
@@ -59,12 +60,12 @@ export function Layout({ children, user }: PropsWithChildren<LayoutProps>) {
         <div class="container">
           {user ? (
             <div class="user-bar">
-              <span class="user-name">
-                {user.displayName}
+              <a class="user-name" href="/perfil">
+                {user.username}
                 {user.role === 'admin' ? (
                   <span class="user-role">admin</span>
                 ) : null}
-              </span>
+              </a>
               <form method="post" action="/logout">
                 <button class="logout-button" type="submit">
                   Salir

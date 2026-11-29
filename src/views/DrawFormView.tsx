@@ -53,7 +53,7 @@ export function DrawFormView({ users, error, user }: DrawFormViewProps) {
             {users.map((player) => (
               <label key={player.id}>
                 <input type="checkbox" name="players" value={player.id} />
-                {player.displayName}
+                {player.username}
               </label>
             ))}
           </fieldset>

@@ -22,23 +22,23 @@ const admin: SessionUser = {
   id: 1,
   googleSub: 'google-sub-admin',
   email: 'admin@test.dev',
-  displayName: 'Admin User',
+  username: 'AdminUser',
   role: 'admin',
 };
 const player: SessionUser = {
   id: 2,
   googleSub: 'google-sub-player',
   email: 'player@test.dev',
-  displayName: 'Player User',
+  username: 'PlayerUser',
   role: 'player',
 };
 
 /** Inserts a users row matching the given session user. */
 async function seedUser(user: SessionUser): Promise<void> {
   await testEnv.DB.prepare(
-    'INSERT INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
-    .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+    .bind(user.id, user.googleSub, user.email, user.username, user.role)
     .run();
 }
 
@@ -124,7 +124,7 @@ describe('POST /users', () => {
       '/users',
       {
         email: 'new@test.dev',
-        display_name: 'New User',
+        username: 'NewUser',
         role: 'player',
       },
       await cookieFor(admin),
@@ -133,24 +133,24 @@ describe('POST /users', () => {
     expect(res.headers.get('location')).toBe('/users');
 
     const row = await testEnv.DB.prepare(
-      'SELECT google_sub, display_name, role FROM users WHERE email = ?1',
+      'SELECT google_sub, username, role FROM users WHERE email = ?1',
     )
       .bind('new@test.dev')
       .first<{
         google_sub: string | null;
-        display_name: string;
+        username: string;
         role: string;
       }>();
     expect(row).not.toBeNull();
     expect(row?.google_sub).toBeNull();
-    expect(row?.display_name).toBe('New User');
+    expect(row?.username).toBe('NewUser');
     expect(row?.role).toBe('player');
   });
 
   it('responds 400 and keeps the listing when the email is duplicated', async () => {
     // Each test runs with isolated storage, so seed the existing row here.
     await testEnv.DB.prepare(
-      'INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, ?1, ?2, ?3)',
+      'INSERT INTO users (google_sub, email, username, role) VALUES (NULL, ?1, ?2, ?3)',
     )
       .bind('duplicate@test.dev', 'Existing User', 'player')
       .run();
@@ -159,7 +159,7 @@ describe('POST /users', () => {
       '/users',
       {
         email: 'duplicate@test.dev',
-        display_name: 'Duplicate User',
+        username: 'DuplicateUser',
         role: 'player',
       },
       await cookieFor(admin),
@@ -175,7 +175,7 @@ describe('POST /users', () => {
       '/users',
       {
         email: 'hacker@test.dev',
-        display_name: 'Hacker',
+        username: 'Hacker',
         role: 'admin',
       },
       await cookieFor(admin),
@@ -184,6 +184,60 @@ describe('POST /users', () => {
     expect(res.status).toBe(403);
     expect(await res.text()).toContain('Invalid origin');
     expect(await countUsersByEmail('hacker@test.dev')).toBe(0);
+  });
+});
+
+describe('POST /users/:id/username', () => {
+  it('lets an admin rename another user', async () => {
+    const res = await postForm(
+      `/users/${player.id}/username`,
+      { username: 'nuevoAlias' },
+      await cookieFor(admin),
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/users');
+
+    const row = await testEnv.DB.prepare(
+      'SELECT username FROM users WHERE id = ?1',
+    )
+      .bind(player.id)
+      .first<{ username: string }>();
+    expect(row?.username).toBe('nuevoAlias');
+  });
+
+  it('rejects a username already taken by another user', async () => {
+    const res = await postForm(
+      `/users/${player.id}/username`,
+      { username: admin.username },
+      await cookieFor(admin),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('ya está en uso');
+
+    const row = await testEnv.DB.prepare(
+      'SELECT username FROM users WHERE id = ?1',
+    )
+      .bind(player.id)
+      .first<{ username: string }>();
+    expect(row?.username).toBe('nuevoAlias');
+  });
+
+  it('rejects an invalid username', async () => {
+    const res = await postForm(
+      `/users/${player.id}/username`,
+      { username: 'no valido!' },
+      await cookieFor(admin),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it('responds 403 for a signed-in player', async () => {
+    const res = await postForm(
+      `/users/${admin.id}/username`,
+      { username: 'intruso' },
+      await cookieFor(player),
+    );
+    expect(res.status).toBe(403);
   });
 });
 
@@ -236,7 +290,7 @@ describe('POST /users/:id/delete', () => {
     // Seed a dedicated user: the shared `player` row is deleted by the
     // previous test.
     await testEnv.DB.prepare(
-      "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'keepme@test.dev', 'Keep Me', 'player')",
+      "INSERT INTO users (google_sub, email, username, role) VALUES (NULL, 'keepme@test.dev', 'KeepMe', 'player')",
     ).run();
     const keep = await testEnv.DB.prepare(
       'SELECT id FROM users WHERE email = ?1',
@@ -258,7 +312,7 @@ describe('POST /users/:id/delete', () => {
     // reference the user, so the FK constraint fails. The route deactivates
     // instead, keeping the history intact.
     await testEnv.DB.prepare(
-      "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'busy@test.dev', 'Busy User', 'player')",
+      "INSERT INTO users (google_sub, email, username, role) VALUES (NULL, 'busy@test.dev', 'BusyUser', 'player')",
     ).run();
     const busy = await testEnv.DB.prepare(
       'SELECT id FROM users WHERE email = ?1',
@@ -319,7 +373,7 @@ describe('Origin: null form submissions (Chromium + no-referrer quirk)', () => {
       },
       body: new URLSearchParams({
         email: 'null-origin@test.dev',
-        display_name: 'Null Origin User',
+        username: 'NullOriginUser',
         role: 'player',
       }).toString(),
       redirect: 'manual',
@@ -338,7 +392,7 @@ describe('Origin: null form submissions (Chromium + no-referrer quirk)', () => {
       },
       body: new URLSearchParams({
         email: 'opaque-attacker@test.dev',
-        display_name: 'Opaque Attacker',
+        username: 'OpaqueAttacker',
         role: 'admin',
       }).toString(),
       redirect: 'manual',

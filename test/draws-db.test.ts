@@ -25,12 +25,12 @@ const testEnv = env as unknown as TestBindings;
 // persists D1 between tests of the same file) and users are re-seeded
 // idempotently, so signatures built from these ids are stable.
 const SEED_USERS = [
-  { id: 1, email: 'p1@kickabouts.test', displayName: 'Player One' },
-  { id: 2, email: 'p2@kickabouts.test', displayName: 'Player Two' },
-  { id: 3, email: 'p3@kickabouts.test', displayName: 'Player Three' },
-  { id: 4, email: 'p4@kickabouts.test', displayName: 'Player Four' },
-  { id: 5, email: 'p5@kickabouts.test', displayName: 'Player Five' },
-  { id: 6, email: 'p6@kickabouts.test', displayName: 'Player Six' },
+  { id: 1, email: 'p1@kickabouts.test', username: 'PlayerOne' },
+  { id: 2, email: 'p2@kickabouts.test', username: 'PlayerTwo' },
+  { id: 3, email: 'p3@kickabouts.test', username: 'PlayerThree' },
+  { id: 4, email: 'p4@kickabouts.test', username: 'PlayerFour' },
+  { id: 5, email: 'p5@kickabouts.test', username: 'PlayerFive' },
+  { id: 6, email: 'p6@kickabouts.test', username: 'PlayerSix' },
 ];
 
 beforeAll(async () => {
@@ -45,9 +45,9 @@ beforeEach(async () => {
   await testEnv.DB.prepare('DELETE FROM users').run();
   for (const user of SEED_USERS) {
     await testEnv.DB.prepare(
-      "INSERT OR IGNORE INTO users (id, google_sub, email, display_name, role) VALUES (?1, NULL, ?2, ?3, 'player')",
+      "INSERT OR IGNORE INTO users (id, google_sub, email, username, role) VALUES (?1, NULL, ?2, ?3, 'player')",
     )
-      .bind(user.id, user.email, user.displayName)
+      .bind(user.id, user.email, user.username)
       .run();
   }
 });
@@ -117,10 +117,10 @@ describe('createDraw', () => {
     expect(detail?.createdAt).toEqual(expect.any(String));
     // Participants come from the JOIN, ordered by user id, each with its team.
     expect(detail?.teams).toEqual([
-      { userId: 1, displayName: 'Player One', team: 'b' },
-      { userId: 2, displayName: 'Player Two', team: 'a' },
-      { userId: 3, displayName: 'Player Three', team: 'b' },
-      { userId: 4, displayName: 'Player Four', team: 'a' },
+      { userId: 1, username: 'PlayerOne', team: 'b' },
+      { userId: 2, username: 'PlayerTwo', team: 'a' },
+      { userId: 3, username: 'PlayerThree', team: 'b' },
+      { userId: 4, username: 'PlayerFour', team: 'a' },
     ]);
   });
 
@@ -216,7 +216,7 @@ describe('listDraws', () => {
     expect(all[0]?.teams).toHaveLength(4);
     expect(
       all[0]?.teams.every((participant) =>
-        participant.displayName.startsWith('Player '),
+        participant.username.startsWith('Player'),
       ),
     ).toBe(true);
 

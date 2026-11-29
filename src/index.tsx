@@ -10,6 +10,7 @@ import { NonceContext } from './lib/nonce';
 import { authRoutes } from './routes/auth';
 import { drawsRoutes } from './routes/draws';
 import { matchesRoutes } from './routes/matches';
+import { profileRoutes } from './routes/profile';
 import { usersRoutes } from './routes/users';
 import type { AppEnv } from './types';
 import { Home } from './views/Home';
@@ -71,6 +72,9 @@ app.route('/', drawsRoutes);
 
 // User management routes (admin)
 app.route('/', usersRoutes);
+
+// Profile routes (self-service)
+app.route('/', profileRoutes);
 
 // API Routes
 app.get('/api/health', (c) => {

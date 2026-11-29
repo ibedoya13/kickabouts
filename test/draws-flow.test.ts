@@ -24,34 +24,34 @@ const creator: SessionUser = {
   id: 1,
   googleSub: 'google-sub-creator',
   email: 'creator@test.dev',
-  displayName: 'Creator User',
+  username: 'CreatorUser',
   role: 'player',
 };
 
 // Extra players seeded idempotently: 5 + the creator cover a full 3v3.
 const EXTRA_PLAYERS = [
-  ['p2@test.dev', 'Player Two'],
-  ['p3@test.dev', 'Player Three'],
-  ['p4@test.dev', 'Player Four'],
-  ['p5@test.dev', 'Player Five'],
-  ['p6@test.dev', 'Player Six'],
+  ['p2@test.dev', 'PlayerTwo'],
+  ['p3@test.dev', 'PlayerThree'],
+  ['p4@test.dev', 'PlayerFour'],
+  ['p5@test.dev', 'PlayerFive'],
+  ['p6@test.dev', 'PlayerSix'],
 ] as const;
 
 /** Inserts a users row matching the given session user. */
 async function seedSessionUser(user: SessionUser): Promise<void> {
   await testEnv.DB.prepare(
-    'INSERT INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
-    .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+    .bind(user.id, user.googleSub, user.email, user.username, user.role)
     .run();
 }
 
 /** Inserts an extra player row (idempotently), returning its id. */
-async function seedPlayer(email: string, displayName: string): Promise<number> {
+async function seedPlayer(email: string, username: string): Promise<number> {
   await testEnv.DB.prepare(
-    "INSERT OR IGNORE INTO users (google_sub, email, display_name, role) VALUES (NULL, ?1, ?2, 'player')",
+    "INSERT OR IGNORE INTO users (google_sub, email, username, role) VALUES (NULL, ?1, ?2, 'player')",
   )
-    .bind(email, displayName)
+    .bind(email, username)
     .run();
   const row = await testEnv.DB.prepare('SELECT id FROM users WHERE email = ?1')
     .bind(email)
@@ -111,8 +111,8 @@ beforeAll(async () => {
   // Bring the test D1 database up to date with migrations/0001_init.sql.
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
   await seedSessionUser(creator);
-  for (const [email, displayName] of EXTRA_PLAYERS) {
-    await seedPlayer(email, displayName);
+  for (const [email, username] of EXTRA_PLAYERS) {
+    await seedPlayer(email, username);
   }
 
   // The production app wires these routers on src/index.tsx; attach them to
@@ -139,9 +139,9 @@ describe('GET /draws', () => {
   });
 
   it('lists the recorded draws with modality, date, players and new-draw link', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
     const drawId = await createTwoVsTwoDraw([
       creator.id,
       player2,
@@ -156,10 +156,10 @@ describe('GET /draws', () => {
     const body = await res.text();
     expect(body).toContain('Historial de sorteos');
     expect(body).toContain('2v2');
-    expect(body).toContain('Creator User');
-    expect(body).toContain('Player Two');
-    expect(body).toContain('Player Three');
-    expect(body).toContain('Player Four');
+    expect(body).toContain('CreatorUser');
+    expect(body).toContain('PlayerTwo');
+    expect(body).toContain('PlayerThree');
+    expect(body).toContain('PlayerFour');
     expect(body).toContain(`/draws/${drawId}`);
     expect(body).toContain('/draws/new');
   });
@@ -175,9 +175,9 @@ describe('GET /draws', () => {
 
 describe('POST /draws', () => {
   it('records a valid 2v2 with 4 players and redirects to its detail', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const res = await postDrawForm(
       '2v2',
@@ -223,8 +223,8 @@ describe('POST /draws', () => {
   });
 
   it('responds 400 in Spanish when the modality needs more players and saves nothing', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
 
     const res = await postDrawForm(
       '2v2',
@@ -237,9 +237,9 @@ describe('POST /draws', () => {
   });
 
   it('responds 400 in Spanish for an invalid modality', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const res = await postDrawForm(
       '4v4',
@@ -252,9 +252,9 @@ describe('POST /draws', () => {
   });
 
   it('responds 403 for a foreign Origin header and creates nothing', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const res = await postDrawForm(
       '2v2',
@@ -270,9 +270,9 @@ describe('POST /draws', () => {
 
 describe('GET /draws/:id', () => {
   it('shows both teams with the player names and the palette colors', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
     const drawId = await createTwoVsTwoDraw([
       creator.id,
       player2,
@@ -285,10 +285,10 @@ describe('GET /draws/:id', () => {
     });
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(body).toContain('Creator User');
-    expect(body).toContain('Player Two');
-    expect(body).toContain('Player Three');
-    expect(body).toContain('Player Four');
+    expect(body).toContain('CreatorUser');
+    expect(body).toContain('PlayerTwo');
+    expect(body).toContain('PlayerThree');
+    expect(body).toContain('PlayerFour');
     expect(body).toContain('Equipo A');
     expect(body).toContain('Equipo B');
     expect(body).toContain('var(--kb-sport-blue)');
@@ -311,9 +311,9 @@ describe('GET /draws/:id', () => {
 
 describe('POST /draws/:id/redraw', () => {
   it('creates a NEW draw with a different distribution and redirects to it', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
     const originalId = await createTwoVsTwoDraw([
       creator.id,
       player2,
@@ -366,9 +366,9 @@ describe('POST /draws/:id/redraw', () => {
 
 describe('GET /matches/new?draw=<id>', () => {
   it('preselects the modality, checks the drawn players and shows the preset note', async () => {
-    const player2 = await seedPlayer('p2@test.dev', 'Player Two');
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player2 = await seedPlayer('p2@test.dev', 'PlayerTwo');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
     const drawId = await createTwoVsTwoDraw([
       creator.id,
       player2,

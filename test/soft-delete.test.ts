@@ -21,11 +21,11 @@ beforeAll(async () => {
 /** Creates a user with some match history. */
 async function seedUserWithHistory(
   email: string,
-  displayName: string,
+  username: string,
 ): Promise<number> {
   const user = await createUser(testEnv.DB, {
     email,
-    displayName,
+    username,
     role: 'player',
   });
   const matchId = await testEnv.DB.prepare(
@@ -44,7 +44,7 @@ async function seedUserWithHistory(
 
 describe('deactivateUser', () => {
   it('deactivates a user that has match history', async () => {
-    const id = await seedUserWithHistory('soft@test.dev', 'Soft User');
+    const id = await seedUserWithHistory('soft@test.dev', 'SoftUser');
 
     // The hard delete fails with a foreign key constraint...
     await expect(
@@ -57,7 +57,7 @@ describe('deactivateUser', () => {
   });
 
   it('keeps the user row and its history', async () => {
-    const id = await seedUserWithHistory('keep@test.dev', 'Keep User');
+    const id = await seedUserWithHistory('keep@test.dev', 'KeepUser');
 
     await deactivateUser(testEnv.DB, id);
 
@@ -86,7 +86,7 @@ describe('deactivateUser', () => {
   });
 
   it('is idempotent', async () => {
-    const id = await seedUserWithHistory('twice@test.dev', 'Twice User');
+    const id = await seedUserWithHistory('twice@test.dev', 'TwiceUser');
 
     expect(await deactivateUser(testEnv.DB, id)).toBe(true);
     expect(await deactivateUser(testEnv.DB, id)).toBe(true);
@@ -102,7 +102,7 @@ describe('deactivateUser', () => {
 
 describe('inactive users are excluded from the player lists', () => {
   it('does not offer a deactivated user in the player pickers', async () => {
-    const id = await seedUserWithHistory('hidden@test.dev', 'Hidden User');
+    const id = await seedUserWithHistory('hidden@test.dev', 'HiddenUser');
     await deactivateUser(testEnv.DB, id);
 
     const options = await listPlayerOptions(testEnv.DB);
@@ -110,7 +110,7 @@ describe('inactive users are excluded from the player lists', () => {
   });
 
   it('does not offer a deactivated user as a match creator', async () => {
-    const id = await seedUserWithHistory('creator@test.dev', 'Creator User');
+    const id = await seedUserWithHistory('creator@test.dev', 'CreatorUser');
     await deactivateUser(testEnv.DB, id);
 
     // The admin listing keeps the row, flagged as inactive.
@@ -125,7 +125,7 @@ describe('a deactivated user cannot sign in again', () => {
   it('is not found by email for the login flow', async () => {
     await createUser(testEnv.DB, {
       email: 'relogin@test.dev',
-      displayName: 'Relogin',
+      username: 'Relogin',
       role: 'player',
     });
     const before = await getUserByEmail(testEnv.DB, 'relogin@test.dev');

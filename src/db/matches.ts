@@ -25,7 +25,8 @@ export interface CreateMatchArgs {
 
 export interface ParticipantUser {
   userId: number;
-  displayName: string;
+  /** Game username of the participant. */
+  username: string;
   team: MatchTeam;
   score: number | null;
 }
@@ -60,7 +61,7 @@ interface MatchRow {
 interface ParticipantRow {
   matchId: number;
   userId: number;
-  displayName: string;
+  username: string;
   team: string;
   score: number | null;
 }
@@ -277,7 +278,7 @@ export async function getMatch(
 
   const { results } = await db
     .prepare(
-      'SELECT mp.user_id AS userId, u.display_name AS displayName, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id = ?1 ORDER BY mp.user_id',
+      'SELECT mp.user_id AS userId, u.username AS username, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id = ?1 ORDER BY mp.user_id',
     )
     .bind(id)
     .all<ParticipantRow>();
@@ -287,7 +288,7 @@ export async function getMatch(
   for (const participant of results) {
     const user: ParticipantUser = {
       userId: participant.userId,
-      displayName: participant.displayName,
+      username: participant.username,
       team: participant.team as MatchTeam,
       score: participant.score,
     };
@@ -331,7 +332,7 @@ export async function listMatches(
   const placeholders = rows.map(() => '?').join(', ');
   const { results: participants } = await db
     .prepare(
-      `SELECT mp.match_id AS matchId, mp.user_id AS userId, u.display_name AS displayName, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id IN (${placeholders}) ORDER BY mp.user_id`,
+      `SELECT mp.match_id AS matchId, mp.user_id AS userId, u.username AS username, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id IN (${placeholders}) ORDER BY mp.user_id`,
     )
     .bind(...rows.map((row) => row.id))
     .all<ParticipantWithDrawRow>();
@@ -341,7 +342,7 @@ export async function listMatches(
     const list = participantsByMatch.get(participant.matchId) ?? [];
     list.push({
       userId: participant.userId,
-      displayName: participant.displayName,
+      username: participant.username,
       team: participant.team as MatchTeam,
       score: participant.score,
     });

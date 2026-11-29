@@ -17,16 +17,16 @@ const user: SessionUser = {
   id: 1,
   googleSub: 'google-sub-logout',
   email: 'logout@test.dev',
-  displayName: 'Logout User',
+  username: 'LogoutUser',
   role: 'player',
 };
 
 beforeAll(async () => {
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
   await testEnv.DB.prepare(
-    'INSERT OR REPLACE INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT OR REPLACE INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
-    .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+    .bind(user.id, user.googleSub, user.email, user.username, user.role)
     .run();
 });
 

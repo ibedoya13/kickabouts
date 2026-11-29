@@ -13,6 +13,7 @@ export interface SessionUser {
   id: number;
   googleSub: string;
   email: string;
-  displayName: string;
+  /** Game username: the identifier shown to the players. */
+  username: string;
   role: 'admin' | 'player';
 }

@@ -21,7 +21,7 @@ const sampleUser = (): SessionUser => ({
   id: 1,
   googleSub: 'google-sub-1',
   email: 'player@example.com',
-  displayName: 'Player One',
+  username: 'PlayerOne',
   role: 'player',
 });
 
@@ -33,9 +33,9 @@ const sampleUser = (): SessionUser => ({
  */
 async function seedUserRow(user: SessionUser): Promise<void> {
   await testEnv.DB.prepare(
-    'INSERT OR REPLACE INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT OR REPLACE INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
-    .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+    .bind(user.id, user.googleSub, user.email, user.username, user.role)
     .run();
 }
 
@@ -142,7 +142,7 @@ describe('session revalidation against the users table', () => {
     id: 100,
     googleSub: 'google-sub-100',
     email: 'revalidate@test.dev',
-    displayName: 'Revalidate Admin',
+    username: 'RevalidateAdmin',
     role: 'admin',
   };
 
@@ -158,7 +158,7 @@ describe('session revalidation against the users table', () => {
       id: 999,
       googleSub: 'google-sub-999',
       email: 'ghost@test.dev',
-      displayName: 'Ghost',
+      username: 'Ghost',
       role: 'player',
     };
     const cookie = await sessionCookieFor(ghost);
@@ -174,7 +174,7 @@ describe('session revalidation against the users table', () => {
       id: 998,
       googleSub: 'google-sub-998',
       email: 'ghost2@test.dev',
-      displayName: 'Ghost Two',
+      username: 'GhostTwo',
       role: 'player',
     };
     const sessionId = await createSession(testEnv, ghost);
@@ -217,15 +217,15 @@ describe('session revalidation against the users table', () => {
     await seedUserRow(admin);
     const cookie = await sessionCookieFor(admin);
 
-    await testEnv.DB.prepare('UPDATE users SET display_name = ?1 WHERE id = ?2')
-      .bind('Renamed Admin', admin.id)
+    await testEnv.DB.prepare('UPDATE users SET username = ?1 WHERE id = ?2')
+      .bind('RenamedAdmin', admin.id)
       .run();
 
     const res = await app.request('https://example.com/me', {
       headers: { cookie },
     });
     expect((await res.json()) as SessionUser).toMatchObject({
-      displayName: 'Renamed Admin',
+      username: 'RenamedAdmin',
     });
   });
 

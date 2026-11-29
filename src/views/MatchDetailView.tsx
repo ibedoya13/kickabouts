@@ -24,7 +24,7 @@ export function MatchDetailView({
         <MatchScoreboard match={match} />
         <p class="created-by">
           Registrado por:{' '}
-          {creator ? creator.displayName : `Jugador #${match.createdBy}`}
+          {creator ? creator.username : `Jugador #${match.createdBy}`}
         </p>
         <a href="/matches">Volver al historial</a>
       </div>

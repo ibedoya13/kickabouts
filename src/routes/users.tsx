@@ -4,7 +4,9 @@ import { requireAdmin, requireUser } from '../auth/middleware';
 import {
   createUser,
   deactivateUser,
+  isValidUsername,
   listUsers,
+  updateUsername,
   ValidationError,
 } from '../db/users';
 import { parseId } from '../lib/parseId';
@@ -30,6 +32,22 @@ function isRole(value: string): value is 'admin' | 'player' {
   return value === 'admin' || value === 'player';
 }
 
+/**
+ * Translates a ValidationError from the user store into a Spanish message.
+ */
+function toSpanishMessage(error: ValidationError): string {
+  switch (error.message) {
+    case 'email already registered':
+      return 'El correo electrónico ya está registrado.';
+    case 'username already registered':
+      return 'El nombre de usuario ya está en uso.';
+    case 'invalid username':
+      return 'El nombre de usuario debe tener entre 3 y 16 caracteres, solo letras, números, guiones y guiones bajos.';
+    default:
+      return 'No se pudo guardar el usuario.';
+  }
+}
+
 export const usersRoutes = new Hono<AppEnv>();
 
 usersRoutes.get('/users', requireUser, requireAdmin, async (c) => {
@@ -45,8 +63,8 @@ usersRoutes.post(
     const user = c.get('user');
     const body = await c.req.parseBody();
     const email = typeof body.email === 'string' ? body.email.trim() : '';
-    const displayName =
-      typeof body.display_name === 'string' ? body.display_name.trim() : '';
+    const username =
+      typeof body.username === 'string' ? body.username.trim() : '';
     const role = typeof body.role === 'string' ? body.role : '';
 
     if (!EMAIL_PATTERN.test(email)) {
@@ -57,26 +75,64 @@ usersRoutes.post(
         400,
       );
     }
-    if (displayName.length === 0) {
-      return renderUsersPage(c, user, 'El nombre no puede estar vacío.', 400);
+    if (!isValidUsername(username)) {
+      return renderUsersPage(
+        c,
+        user,
+        'El nombre de usuario debe tener entre 3 y 16 caracteres, solo letras, números, guiones y guiones bajos.',
+        400,
+      );
     }
     if (!isRole(role)) {
       return renderUsersPage(c, user, 'El rol seleccionado no es válido.', 400);
     }
 
     try {
-      await createUser(c.env.DB, { email, displayName, role });
+      await createUser(c.env.DB, { email, username, role });
     } catch (error) {
       if (!(error instanceof ValidationError)) {
         throw error;
       }
+      return renderUsersPage(c, user, toSpanishMessage(error), 400);
+    }
+    return c.redirect('/users');
+  },
+);
+
+// Lets an admin change the game username of any user.
+usersRoutes.post(
+  '/users/:id/username',
+  verifyOrigin,
+  requireUser,
+  requireAdmin,
+  async (c) => {
+    const user = c.get('user');
+    const id = parseId(c.req.param('id'));
+    if (id === null) {
       return renderUsersPage(
         c,
         user,
-        'El correo electrónico ya está registrado.',
+        'El identificador de usuario no es válido.',
         400,
       );
     }
+
+    const body = await c.req.parseBody();
+    const username =
+      typeof body.username === 'string' ? body.username.trim() : '';
+
+    try {
+      const changed = await updateUsername(c.env.DB, id, username);
+      if (!changed) {
+        return renderUsersPage(c, user, 'El usuario no existe.', 400);
+      }
+    } catch (error) {
+      if (!(error instanceof ValidationError)) {
+        throw error;
+      }
+      return renderUsersPage(c, user, toSpanishMessage(error), 400);
+    }
+
     return c.redirect('/users');
   },
 );

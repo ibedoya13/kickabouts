@@ -20,7 +20,8 @@ export interface CreateDrawArgs {
 
 export interface DrawParticipant {
   userId: number;
-  displayName: string;
+  /** Game username of the participant. */
+  username: string;
   team: DrawTeam;
 }
 
@@ -45,7 +46,7 @@ interface DrawRow {
 
 interface ParticipantRow {
   userId: number;
-  displayName: string;
+  username: string;
   team: string;
 }
 
@@ -144,14 +145,14 @@ export async function getDraw(
 
   const { results } = await db
     .prepare(
-      'SELECT dt.user_id AS userId, u.display_name AS displayName, dt.team AS team FROM draw_teams dt JOIN users u ON u.id = dt.user_id WHERE dt.draw_id = ?1 ORDER BY dt.user_id',
+      'SELECT dt.user_id AS userId, u.username AS username, dt.team AS team FROM draw_teams dt JOIN users u ON u.id = dt.user_id WHERE dt.draw_id = ?1 ORDER BY dt.user_id',
     )
     .bind(id)
     .all<ParticipantRow>();
 
   const teams: DrawParticipant[] = results.map((participant) => ({
     userId: participant.userId,
-    displayName: participant.displayName,
+    username: participant.username,
     team: participant.team as DrawTeam,
   }));
 
@@ -184,7 +185,7 @@ export async function listDraws(
   const placeholders = rows.map(() => '?').join(', ');
   const { results: participants } = await db
     .prepare(
-      `SELECT dt.draw_id AS drawId, dt.user_id AS userId, u.display_name AS displayName, dt.team AS team FROM draw_teams dt JOIN users u ON u.id = dt.user_id WHERE dt.draw_id IN (${placeholders}) ORDER BY dt.user_id`,
+      `SELECT dt.draw_id AS drawId, dt.user_id AS userId, u.username AS username, dt.team AS team FROM draw_teams dt JOIN users u ON u.id = dt.user_id WHERE dt.draw_id IN (${placeholders}) ORDER BY dt.user_id`,
     )
     .bind(...rows.map((row) => row.id))
     .all<ParticipantWithDrawRow>();
@@ -194,7 +195,7 @@ export async function listDraws(
     const list = participantsByDraw.get(participant.drawId) ?? [];
     list.push({
       userId: participant.userId,
-      displayName: participant.displayName,
+      username: participant.username,
       team: participant.team as DrawTeam,
     });
     participantsByDraw.set(participant.drawId, list);

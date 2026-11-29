@@ -24,34 +24,34 @@ const creator: SessionUser = {
   id: 1,
   googleSub: 'google-sub-creator',
   email: 'creator@test.dev',
-  displayName: 'Creator User',
+  username: 'CreatorUser',
   role: 'player',
 };
 const teammate: SessionUser = {
   id: 2,
   googleSub: 'google-sub-teammate',
   email: 'teammate@test.dev',
-  displayName: 'Teammate User',
+  username: 'TeammateUser',
   role: 'player',
 };
 
 /** Inserts a users row matching the given session user. */
 async function seedSessionUser(user: SessionUser): Promise<void> {
   await testEnv.DB.prepare(
-    'INSERT INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
-    .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+    .bind(user.id, user.googleSub, user.email, user.username, user.role)
     .run();
 }
 
 /** Inserts an extra player row (idempotently), returning its id. */
-async function seedPlayer(email: string, displayName: string): Promise<number> {
+async function seedPlayer(email: string, username: string): Promise<number> {
   // The new vitest plugin persists D1 across tests of the same file, so the
   // insert must tolerate rows seeded by earlier tests (and reruns).
   await testEnv.DB.prepare(
-    "INSERT OR IGNORE INTO users (google_sub, email, display_name, role) VALUES (NULL, ?1, ?2, 'player')",
+    "INSERT OR IGNORE INTO users (google_sub, email, username, role) VALUES (NULL, ?1, ?2, 'player')",
   )
-    .bind(email, displayName)
+    .bind(email, username)
     .run();
   const row = await testEnv.DB.prepare('SELECT id FROM users WHERE email = ?1')
     .bind(email)
@@ -158,8 +158,8 @@ describe('GET /matches', () => {
 
 describe('POST /matches', () => {
   it('seeds 2 extra players, records a valid 2v2 and redirects to its detail', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const res = await postMatchForm(
       twoVsTwoFields([creator.id, teammate.id], [player3, player4]),
@@ -204,8 +204,8 @@ describe('POST /matches', () => {
   });
 
   it('persists per-player scores from the form and renders them in Spanish', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const fields: string[][] = [
       ...twoVsTwoFields([creator.id, teammate.id], [player3, player4]),
@@ -240,21 +240,21 @@ describe('POST /matches', () => {
     // assert via the same API so the test does not depend on the runtime's
     // ICU locale data (workerd resolves es-ES without thousand grouping).
     expect(body).toContain(
-      `Creator User (${(1850).toLocaleString('es-ES')} pts)`,
+      `CreatorUser (${(1850).toLocaleString('es-ES')} pts)`,
     );
     expect(body).toContain(
-      `Teammate User (${(940).toLocaleString('es-ES')} pts)`,
+      `TeammateUser (${(940).toLocaleString('es-ES')} pts)`,
     );
     expect(body).toContain(
-      `Player Three (${(2000).toLocaleString('es-ES')} pts)`,
+      `PlayerThree (${(2000).toLocaleString('es-ES')} pts)`,
     );
     // A player without a score shows only the display name.
-    expect(body).toContain('Player Four');
+    expect(body).toContain('PlayerFour');
   });
 
   it('responds 400 in Spanish when a participant score is negative', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const fields: string[][] = [
       ...twoVsTwoFields([creator.id, teammate.id], [player3, player4]),
@@ -268,8 +268,8 @@ describe('POST /matches', () => {
   });
 
   it('responds 400 in Spanish when a draw has no penalties and saves nothing', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const res = await postMatchForm(
       twoVsTwoFields([creator.id, teammate.id], [player3, player4], '1', '1'),
@@ -281,8 +281,8 @@ describe('POST /matches', () => {
   });
 
   it('responds 403 for a foreign Origin header and creates nothing', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     const res = await postMatchForm(
       twoVsTwoFields([creator.id, teammate.id], [player3, player4]),
@@ -297,8 +297,8 @@ describe('POST /matches', () => {
 
 describe('GET /matches listing after a creation', () => {
   it('lists the recorded match with modality, players, palette colors and penalties', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
-    const player4 = await seedPlayer('p4@test.dev', 'Player Four');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
 
     // A decided draw (1-1 with penalties) exercises the '(x - y pen)' display.
     const created = await postMatchForm(
@@ -320,10 +320,10 @@ describe('GET /matches listing after a creation', () => {
     expect(res.status).toBe(200);
     const body = await res.text();
     expect(body).toContain('2v2');
-    expect(body).toContain('Creator User');
-    expect(body).toContain('Teammate User');
-    expect(body).toContain('Player Three');
-    expect(body).toContain('Player Four');
+    expect(body).toContain('CreatorUser');
+    expect(body).toContain('TeammateUser');
+    expect(body).toContain('PlayerThree');
+    expect(body).toContain('PlayerFour');
     expect(body).toContain('(4 - 3 pen)');
     // The scoreboard must use the palette colors for the two teams.
     expect(body).toContain(colors.sportBlue);
@@ -358,7 +358,7 @@ describe('matches against online rivals', () => {
   });
 
   it('records a 2v2 online match with only team a players and shows Rivales en línea', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
 
     const fields: string[][] = [
       ['modality', '2v2'],
@@ -419,7 +419,7 @@ describe('matches against online rivals', () => {
   });
 
   it('records an online draw with penalties and persists them', async () => {
-    const player3 = await seedPlayer('p3@test.dev', 'Player Three');
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
 
     const fields: string[][] = [
       ['modality', '2v3'],

@@ -59,8 +59,8 @@ export async function readSessionUser(
  * Revalidates a session against the `users` table.
  *
  * - The user must still exist: a deleted user loses access at once.
- * - The role and the display name come from the database, so a demotion
- *   applies to the very next request.
+ * - The role and the username come from the database, so a demotion or a
+ *   username change applies to the very next request.
  * - When the account was deleted, the KV entry is dropped too, so the
  *   session cannot be replayed.
  */
@@ -70,14 +70,14 @@ async function revalidateSession(
   session: SessionUser,
 ): Promise<SessionUser | null> {
   const row = await env.DB.prepare(
-    'SELECT id, google_sub, email, display_name, role, active FROM users WHERE id = ?1',
+    'SELECT id, google_sub, email, username, role, active FROM users WHERE id = ?1',
   )
     .bind(session.id)
     .first<{
       id: number;
       google_sub: string | null;
       email: string;
-      display_name: string;
+      username: string;
       role: 'admin' | 'player';
       active: number;
     }>();
@@ -97,7 +97,7 @@ async function revalidateSession(
     id: row.id,
     googleSub: row.google_sub ?? session.googleSub,
     email: row.email,
-    displayName: row.display_name,
+    username: row.username,
     role: row.role,
   };
 }

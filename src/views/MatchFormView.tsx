@@ -123,7 +123,7 @@ export function MatchFormView({
                   value={user.id}
                   checked={presets?.teamA.includes(user.id) ?? false}
                 />
-                {user.displayName}
+                {user.username}
                 <input
                   class="player-score"
                   type="number"
@@ -132,7 +132,7 @@ export function MatchFormView({
                   min="0"
                   step="1"
                   title="Puntuación del jugador (habitual 800-2000)"
-                  aria-label={`Puntuación de ${user.displayName}`}
+                  aria-label={`Puntuación de ${user.username}`}
                 />
               </label>
             ))}
@@ -151,7 +151,7 @@ export function MatchFormView({
                   value={user.id}
                   checked={presets?.teamB.includes(user.id) ?? false}
                 />
-                {user.displayName}
+                {user.username}
                 <input
                   class="player-score"
                   type="number"
@@ -160,7 +160,7 @@ export function MatchFormView({
                   min="0"
                   step="1"
                   title="Puntuación del jugador (habitual 800-2000)"
-                  aria-label={`Puntuación de ${user.displayName}`}
+                  aria-label={`Puntuación de ${user.username}`}
                 />
               </label>
             ))}

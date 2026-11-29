@@ -17,20 +17,20 @@ const player: SessionUser = {
   id: 1,
   googleSub: 'google-sub-csp',
   email: 'csp@test.dev',
-  displayName: 'CSP Player',
+  username: 'CSPPlayer',
   role: 'player',
 };
 
 beforeAll(async () => {
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
   await testEnv.DB.prepare(
-    'INSERT INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
     .bind(
       player.id,
       player.googleSub,
       player.email,
-      player.displayName,
+      player.username,
       player.role,
     )
     .run();

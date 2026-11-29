@@ -18,7 +18,7 @@ const player: SessionUser = {
   id: 1,
   googleSub: 'google-sub-player',
   email: 'player@test.dev',
-  displayName: 'Visible Player',
+  username: 'VisiblePlayer',
   role: 'player',
 };
 
@@ -26,27 +26,27 @@ const admin: SessionUser = {
   id: 2,
   googleSub: 'google-sub-admin',
   email: 'admin@test.dev',
-  displayName: 'Admin Player',
+  username: 'AdminPlayer',
   role: 'admin',
 };
 
 beforeAll(async () => {
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
   await testEnv.DB.prepare(
-    'INSERT OR REPLACE INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT OR REPLACE INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
     .bind(
       player.id,
       player.googleSub,
       player.email,
-      player.displayName,
+      player.username,
       player.role,
     )
     .run();
   await testEnv.DB.prepare(
-    'INSERT OR REPLACE INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+    'INSERT OR REPLACE INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
   )
-    .bind(admin.id, admin.googleSub, admin.email, admin.displayName, admin.role)
+    .bind(admin.id, admin.googleSub, admin.email, admin.username, admin.role)
     .run();
 });
 
@@ -62,7 +62,7 @@ describe('listPlayerOptions', () => {
 
     expect(options.length).toBeGreaterThan(0);
     for (const option of options) {
-      expect(Object.keys(option).sort()).toEqual(['displayName', 'id']);
+      expect(Object.keys(option).sort()).toEqual(['id', 'username']);
       expect(JSON.stringify(option)).not.toContain('@');
     }
   });
@@ -71,7 +71,7 @@ describe('listPlayerOptions', () => {
     const options = await listPlayerOptions(testEnv.DB);
     expect(options).toContainEqual({
       id: player.id,
-      displayName: player.displayName,
+      username: player.username,
     });
   });
 });
@@ -93,7 +93,7 @@ describe('email exposure to non-admin users', () => {
 
     const body = await res.text();
     // The player pickers show the display names, never the addresses.
-    expect(body).toContain(player.displayName);
+    expect(body).toContain(player.username);
     expect(body).not.toContain(player.email);
     expect(body).not.toContain(admin.email);
   });
@@ -105,7 +105,7 @@ describe('email exposure to non-admin users', () => {
     expect(res.status).toBe(200);
 
     const body = await res.text();
-    expect(body).toContain(player.displayName);
+    expect(body).toContain(player.username);
     expect(body).not.toContain(player.email);
     expect(body).not.toContain(admin.email);
   });
@@ -148,7 +148,7 @@ describe('email exposure to non-admin users', () => {
 
     const body = await res.text();
     // The creator is named, but not by email.
-    expect(body).toContain(admin.displayName);
+    expect(body).toContain(admin.username);
     expect(body).toContain('Registrado por');
     expect(body).not.toContain(admin.email);
     expect(body).not.toContain(player.email);

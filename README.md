@@ -34,7 +34,7 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
 
    ```bash
    npx wrangler d1 execute kickabouts-db --local --command \
-     "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'tu-email@gmail.com', 'Tu Nombre', 'admin')"
+     "INSERT INTO users (google_sub, email, username, role) VALUES (NULL, 'tu-email@gmail.com', 'tuUsuario', 'admin')"
    ```
 5. (Opcional) Carga 5 jugadores de prueba para validar con una plantilla completa:
 
@@ -49,14 +49,17 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
 - **En producción**: script `scripts/add-user.sh` — registra usuarios en la D1 remota sin entrar a la app:
 
   ```bash
-  ./scripts/add-user.sh jugador@amarrete.com "Nombre"            # rol player (default)
-  ./scripts/add-user.sh jefe@amarrete.com "Nombre" admin         # rol admin
+  ./scripts/add-user.sh jugador@amarrete.com jugador            # rol player (default)
+  ./scripts/add-user.sh jefe@amarrete.com jefe admin             # rol admin
   ./scripts/add-user.sh list                                   # listar usuarios remotos
   ```
 
   Con `--local` opera sobre la base de desarrollo. El `google_sub` se enlaza en el primer login de cada usuario.
 
-- **Desde la app**: un admin también puede dar de alta y eliminar usuarios en `/users`.
+  El `username` es el nombre de usuario del juego: 3-16 caracteres (letras, números, guiones y guiones bajos), único y sin distinguir mayúsculas. Es el identificador que se ve en la app; el correo solo sirve para el login con Google.
+
+- **Desde la app**: un admin también puede dar de alta, renombrar y dar de baja usuarios en `/users`.
+- **Autogestión**: cada jugador cambia su nombre de usuario del juego en `/perfil`.
 
 ## Estructura
 

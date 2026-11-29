@@ -42,9 +42,9 @@ function formatPlayedAt(playedAt: string): string {
  */
 function formatParticipant(player: ParticipantUser): string {
   if (player.score === null) {
-    return player.displayName;
+    return player.username;
   }
-  return `${player.displayName} (${player.score.toLocaleString('es-ES')} pts)`;
+  return `${player.username} (${player.score.toLocaleString('es-ES')} pts)`;
 }
 
 interface MatchScoreboardProps {

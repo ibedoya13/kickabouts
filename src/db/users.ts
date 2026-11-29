@@ -1,10 +1,23 @@
 export class ValidationError extends Error {}
 
+/**
+ * Game username rules: 3-16 characters, letters, digits, hyphens and
+ * underscores. It is the identifier shown inside the app, so it must look
+ * like an in-game name and stay stable.
+ */
+const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,16}$/;
+
+/** Whether the value is a valid game username. */
+export function isValidUsername(value: string): boolean {
+  return USERNAME_PATTERN.test(value);
+}
+
 export interface UserRow {
   id: number;
   googleSub: string | null;
   email: string;
-  displayName: string;
+  /** Game username: the identifier shown to the players. */
+  username: string;
   role: 'admin' | 'player';
   /** False when the user was deactivated instead of deleted. */
   active: boolean;
@@ -19,7 +32,7 @@ export interface UserRow {
  */
 export interface PlayerOption {
   id: number;
-  displayName: string;
+  username: string;
 }
 
 /** Raw snake_case shape returned by D1 for the users table. */
@@ -27,21 +40,21 @@ interface UserDbRow {
   id: number;
   google_sub: string | null;
   email: string;
-  display_name: string;
+  username: string;
   role: 'admin' | 'player';
   active: number;
   created_at: string;
 }
 
 const USER_COLUMNS =
-  'id, google_sub, email, display_name, role, active, created_at';
+  'id, google_sub, email, username, role, active, created_at';
 
 function toUserRow(row: UserDbRow): UserRow {
   return {
     id: row.id,
     googleSub: row.google_sub,
     email: row.email,
-    displayName: row.display_name,
+    username: row.username,
     role: row.role,
     active: row.active === 1,
     createdAt: row.created_at,
@@ -67,11 +80,11 @@ export async function listPlayerOptions(
   db: D1Database,
 ): Promise<PlayerOption[]> {
   const { results } = await db
-    .prepare('SELECT id, display_name FROM users WHERE active = 1 ORDER BY id')
-    .all<{ id: number; display_name: string }>();
+    .prepare('SELECT id, username FROM users WHERE active = 1 ORDER BY id')
+    .all<{ id: number; username: string }>();
   return (results ?? []).map((row) => ({
     id: row.id,
-    displayName: row.display_name,
+    username: row.username,
   }));
 }
 
@@ -95,30 +108,60 @@ export async function getUserByEmail(
 }
 
 /**
+ * Finds an active user by game username (case-insensitive), or null.
+ */
+export async function getUserByUsername(
+  db: D1Database,
+  username: string,
+): Promise<UserRow | null> {
+  const row = await db
+    .prepare(
+      `SELECT ${USER_COLUMNS} FROM users WHERE username = ?1 COLLATE NOCASE AND active = 1`,
+    )
+    .bind(username)
+    .first<UserDbRow>();
+  return row === null ? null : toUserRow(row);
+}
+
+/**
  * Creates a user with google_sub NULL (linked on first login). Rejects
- * duplicated emails with a ValidationError.
+ * duplicated emails and duplicated or invalid usernames with a
+ * ValidationError.
  */
 export async function createUser(
   db: D1Database,
-  args: { email: string; displayName: string; role: 'admin' | 'player' },
+  args: { email: string; username: string; role: 'admin' | 'player' },
 ): Promise<UserRow> {
+  if (!isValidUsername(args.username)) {
+    throw new ValidationError('invalid username');
+  }
+
   const existing = await getUserByEmail(db, args.email);
   if (existing) {
     throw new ValidationError('email already registered');
+  }
+
+  const taken = await getUserByUsername(db, args.username);
+  if (taken) {
+    throw new ValidationError('username already registered');
   }
 
   let result: D1Result;
   try {
     result = await db
       .prepare(
-        'INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, ?1, ?2, ?3)',
+        'INSERT INTO users (google_sub, email, username, role) VALUES (NULL, ?1, ?2, ?3)',
       )
-      .bind(args.email, args.displayName, args.role)
+      .bind(args.email, args.username, args.role)
       .run();
   } catch (error) {
     // Guard against the unique-constraint race between check and insert.
-    if (String(error).includes('UNIQUE constraint failed: users.email')) {
+    const message = String(error);
+    if (message.includes('UNIQUE constraint failed: users.email')) {
       throw new ValidationError('email already registered');
+    }
+    if (message.includes('UNIQUE constraint failed: users.username')) {
+      throw new ValidationError('username already registered');
     }
     throw error;
   }
@@ -131,6 +174,39 @@ export async function createUser(
     throw new Error('user not found right after insert');
   }
   return toUserRow(row);
+}
+
+/**
+ * Changes the game username of a user.
+ *
+ * The username is unique (case-insensitive): changing it to a value taken
+ * by another user throws a ValidationError. Keeping the own username is
+ * allowed and reports success.
+ */
+export async function updateUsername(
+  db: D1Database,
+  id: number,
+  username: string,
+): Promise<boolean> {
+  if (!isValidUsername(username)) {
+    throw new ValidationError('invalid username');
+  }
+
+  const taken = await db
+    .prepare(
+      'SELECT id FROM users WHERE username = ?1 COLLATE NOCASE AND id != ?2',
+    )
+    .bind(username, id)
+    .first<{ id: number }>();
+  if (taken) {
+    throw new ValidationError('username already registered');
+  }
+
+  const result = await db
+    .prepare('UPDATE users SET username = ?1 WHERE id = ?2')
+    .bind(username, id)
+    .run();
+  return result.meta.changes > 0;
 }
 
 /**

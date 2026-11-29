@@ -23,6 +23,9 @@ export function UsersView({ users, error, user }: UsersViewProps) {
         .field input, .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; }
         .delete-button { background: var(--kb-competition-red); color: var(--kb-pure-white); border: none; border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; }
         .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
+        .inline-username { display: flex; gap: 0.5rem; align-items: center; }
+        .inline-username input { width: 10rem; }
+        .rename-button { background: transparent; color: var(--kb-field-green); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.3rem 0.6rem; cursor: pointer; }
         .form-error { color: var(--kb-competition-red); margin-bottom: 1rem; }
       `}</style>
       <div class="card">
@@ -34,8 +37,8 @@ export function UsersView({ users, error, user }: UsersViewProps) {
           <table class="users-table">
             <thead>
               <tr>
+                <th>Nombre de usuario</th>
                 <th>Correo</th>
-                <th>Nombre</th>
                 <th>Rol</th>
                 <th>Ha iniciado sesión</th>
                 <th>Estado</th>
@@ -43,16 +46,35 @@ export function UsersView({ users, error, user }: UsersViewProps) {
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td>{user.email}</td>
-                  <td>{user.displayName}</td>
-                  <td>{user.role === 'admin' ? 'Administrador' : 'Jugador'}</td>
-                  <td>{user.googleSub === null ? 'No' : 'Sí'}</td>
-                  <td>{user.active ? 'Activo' : 'Dado de baja'}</td>
+              {users.map((row) => (
+                <tr key={row.id}>
                   <td>
-                    {user.active ? (
-                      <form method="post" action={`/users/${user.id}/delete`}>
+                    <form
+                      class="inline-username"
+                      method="post"
+                      action={`/users/${row.id}/username`}
+                    >
+                      <input
+                        name="username"
+                        type="text"
+                        value={row.username}
+                        minlength={3}
+                        maxlength={16}
+                        pattern="[A-Za-z0-9_-]+"
+                        aria-label={`Nombre de usuario de ${row.username}`}
+                      />
+                      <button class="rename-button" type="submit">
+                        Guardar
+                      </button>
+                    </form>
+                  </td>
+                  <td>{row.email}</td>
+                  <td>{row.role === 'admin' ? 'Administrador' : 'Jugador'}</td>
+                  <td>{row.googleSub === null ? 'No' : 'Sí'}</td>
+                  <td>{row.active ? 'Activo' : 'Dado de baja'}</td>
+                  <td>
+                    {row.active ? (
+                      <form method="post" action={`/users/${row.id}/delete`}>
                         <button class="delete-button" type="submit">
                           Dar de baja
                         </button>
@@ -69,12 +91,19 @@ export function UsersView({ users, error, user }: UsersViewProps) {
         <h3>Nuevo usuario</h3>
         <form method="post" action="/users">
           <label class="field">
-            Correo electrónico
-            <input name="email" type="email" required />
+            Nombre de usuario del juego
+            <input
+              name="username"
+              type="text"
+              minlength={3}
+              maxlength={16}
+              pattern="[A-Za-z0-9_-]+"
+              required
+            />
           </label>
           <label class="field">
-            Nombre
-            <input name="display_name" type="text" required />
+            Correo electrónico
+            <input name="email" type="email" required />
           </label>
           <label class="field">
             Rol

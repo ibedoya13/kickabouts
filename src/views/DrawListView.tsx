@@ -52,14 +52,10 @@ export function DrawListView({ draws, user }: DrawListViewProps) {
                   {teamA.length} vs {teamB.length}
                   {' · '}
                   <span class="team-a-name">Equipo A:</span>{' '}
-                  {teamA
-                    .map((participant) => participant.displayName)
-                    .join(', ')}
+                  {teamA.map((participant) => participant.username).join(', ')}
                   {' · '}
                   <span class="team-b-name">Equipo B:</span>{' '}
-                  {teamB
-                    .map((participant) => participant.displayName)
-                    .join(', ')}
+                  {teamB.map((participant) => participant.username).join(', ')}
                 </p>
                 <a href={`/draws/${draw.id}`}>Ver detalle</a>
               </article>

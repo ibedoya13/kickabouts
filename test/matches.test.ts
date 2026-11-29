@@ -17,11 +17,11 @@ interface TestBindings extends Bindings {
 const testEnv = env as unknown as TestBindings;
 
 /** Inserts a user row with the given email and display name, returning its id. */
-async function seedUser(email: string, displayName: string): Promise<number> {
+async function seedUser(email: string, username: string): Promise<number> {
   const result = await testEnv.DB.prepare(
-    "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, ?1, ?2, 'player')",
+    "INSERT INTO users (google_sub, email, username, role) VALUES (NULL, ?1, ?2, 'player')",
   )
-    .bind(email, displayName)
+    .bind(email, username)
     .run();
   return result.meta.last_row_id;
 }
@@ -37,12 +37,12 @@ beforeAll(async () => {
   // Bring the test D1 database up to date with migrations/0001_init.sql.
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
 
-  user1 = await seedUser('p1@kickabouts.test', 'Player One');
-  user2 = await seedUser('p2@kickabouts.test', 'Player Two');
-  user3 = await seedUser('p3@kickabouts.test', 'Player Three');
-  user4 = await seedUser('p4@kickabouts.test', 'Player Four');
-  user5 = await seedUser('p5@kickabouts.test', 'Player Five');
-  user6 = await seedUser('p6@kickabouts.test', 'Player Six');
+  user1 = await seedUser('p1@kickabouts.test', 'PlayerOne');
+  user2 = await seedUser('p2@kickabouts.test', 'PlayerTwo');
+  user3 = await seedUser('p3@kickabouts.test', 'PlayerThree');
+  user4 = await seedUser('p4@kickabouts.test', 'PlayerFour');
+  user5 = await seedUser('p5@kickabouts.test', 'PlayerFive');
+  user6 = await seedUser('p6@kickabouts.test', 'PlayerSix');
 });
 
 /** Counts match rows, to assert failed creations leave no orphans. */
@@ -555,13 +555,13 @@ describe('participant scores', () => {
     expect(detail?.teamA).toEqual([
       {
         userId: user1,
-        displayName: 'Player One',
+        username: 'PlayerOne',
         team: 'a',
         score: 1850,
       },
       {
         userId: user2,
-        displayName: 'Player Two',
+        username: 'PlayerTwo',
         team: 'a',
         score: 940,
       },
@@ -569,13 +569,13 @@ describe('participant scores', () => {
     expect(detail?.teamB).toEqual([
       {
         userId: user3,
-        displayName: 'Player Three',
+        username: 'PlayerThree',
         team: 'b',
         score: 2000,
       },
       {
         userId: user4,
-        displayName: 'Player Four',
+        username: 'PlayerFour',
         team: 'b',
         score: 800,
       },
@@ -713,13 +713,13 @@ describe('getMatch', () => {
     expect(detail?.teamA).toEqual([
       {
         userId: user2,
-        displayName: 'Player Two',
+        username: 'PlayerTwo',
         team: 'a',
         score: null,
       },
       {
         userId: user4,
-        displayName: 'Player Four',
+        username: 'PlayerFour',
         team: 'a',
         score: null,
       },
@@ -727,13 +727,13 @@ describe('getMatch', () => {
     expect(detail?.teamB).toEqual([
       {
         userId: user1,
-        displayName: 'Player One',
+        username: 'PlayerOne',
         team: 'b',
         score: null,
       },
       {
         userId: user3,
-        displayName: 'Player Three',
+        username: 'PlayerThree',
         team: 'b',
         score: null,
       },

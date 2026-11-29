@@ -39,15 +39,11 @@ export function DrawResultView({ draw, user }: DrawResultViewProps) {
         <div class="draw-teams">
           <div class="draw-team">
             <h4 class="team-a-name">Equipo A</h4>
-            <p>
-              {teamA.map((participant) => participant.displayName).join(', ')}
-            </p>
+            <p>{teamA.map((participant) => participant.username).join(', ')}</p>
           </div>
           <div class="draw-team">
             <h4 class="team-b-name">Equipo B</h4>
-            <p>
-              {teamB.map((participant) => participant.displayName).join(', ')}
-            </p>
+            <p>{teamB.map((participant) => participant.username).join(', ')}</p>
           </div>
         </div>
         <div class="draw-actions">

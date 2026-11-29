@@ -60,15 +60,16 @@ function mockTokenEndpoint(idToken: string): void {
   );
 }
 
-/** Inserts a user row with the given email and google_sub. */
+/** Inserts a user row with the given email, google_sub and game username. */
 async function seedUser(
   email: string,
   googleSub: string | null,
+  username: string,
 ): Promise<void> {
   await testEnv.DB.prepare(
-    "INSERT INTO users (google_sub, email, display_name, role) VALUES (?1, ?2, 'Test Player', 'player')",
+    'INSERT INTO users (google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4)',
   )
-    .bind(googleSub, email)
+    .bind(googleSub, email, username, 'player')
     .run();
 }
 
@@ -159,7 +160,7 @@ describe('GET /login', () => {
 
 describe('GET /auth/callback', () => {
   it('signs in a registered user, links google_sub and sets the session cookie', async () => {
-    await seedUser('player@test.dev', null);
+    await seedUser('player@test.dev', null, 'testPlayer');
 
     const state = 'state-happy-path';
     const nonce = await seedOauthState(state, 'pkce-verifier-happy');
@@ -229,7 +230,7 @@ describe('GET /auth/callback', () => {
     // The attacker completed a login with their own Google account and
     // hands the callback URL to the victim. The victim's browser has no
     // pre-auth cookie, so the callback must not create a session.
-    await seedUser('victim@test.dev', null);
+    await seedUser('victim@test.dev', null, 'victimPlayer');
 
     const state = 'state-login-csrf';
     await seedOauthState(state, 'pkce-verifier-csrf');
@@ -254,7 +255,7 @@ describe('GET /auth/callback', () => {
   });
 
   it('rejects a callback whose nonce does not match the state', async () => {
-    await seedUser('victim2@test.dev', null);
+    await seedUser('victim2@test.dev', null, 'victimTwoPlayer');
 
     const state = 'state-wrong-nonce';
     const nonce = await seedOauthState(state, 'pkce-verifier-wrong-nonce');
@@ -310,15 +311,15 @@ describe('GET /api/me', () => {
       id: 7,
       googleSub: 'google-sub-7',
       email: 'me@test.dev',
-      displayName: 'Test User',
+      username: 'TestUser',
       role: 'player',
     };
     // Sessions are revalidated against the `users` table, so the row must
     // exist for the session to authenticate.
     await testEnv.DB.prepare(
-      'INSERT OR REPLACE INTO users (id, google_sub, email, display_name, role) VALUES (?1, ?2, ?3, ?4, ?5)',
+      'INSERT OR REPLACE INTO users (id, google_sub, email, username, role) VALUES (?1, ?2, ?3, ?4, ?5)',
     )
-      .bind(user.id, user.googleSub, user.email, user.displayName, user.role)
+      .bind(user.id, user.googleSub, user.email, user.username, user.role)
       .run();
     const sessionId = await createSession(testEnv, user);
 
@@ -336,7 +337,7 @@ describe('POST /logout', () => {
       id: 8,
       googleSub: 'google-sub-8',
       email: 'logout@test.dev',
-      displayName: 'Logout User',
+      username: 'LogoutUser',
       role: 'player',
     };
     const sessionId = await createSession(testEnv, user);

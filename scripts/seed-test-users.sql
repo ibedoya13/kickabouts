@@ -2,9 +2,9 @@
 -- Applied with: npm run db:seed:local
 -- NEVER apply this file against the remote database.
 
-INSERT OR IGNORE INTO users (google_sub, email, display_name, role) VALUES
-  (NULL, 'carlos@amarrete.com', 'Carlos', 'player'),
-  (NULL, 'jahaziel@amarrete.com', 'Jahaziel', 'player'),
-  (NULL, 'hugo@amarrete.com', 'Hugo', 'player'),
-  (NULL, 'marlon@amarrete.com', 'Marlon', 'player'),
-  (NULL, 'yoniffer@amarrete.com', 'Yoniffer', 'player');
+INSERT OR IGNORE INTO users (google_sub, email, username, role) VALUES
+  (NULL, 'carlos@amarrete.com', 'carlos', 'player'),
+  (NULL, 'jahaziel@amarrete.com', 'jahaziel', 'player'),
+  (NULL, 'hugo@amarrete.com', 'hugo', 'player'),
+  (NULL, 'marlon@amarrete.com', 'marlon', 'player'),
+  (NULL, 'yoniffer@amarrete.com', 'yoniffer', 'player');

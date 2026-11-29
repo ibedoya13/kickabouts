@@ -30,7 +30,7 @@ En local viven en `.dev.vars` (gitignored; ver `.dev.vars.example`).
 
 ```bash
 npx wrangler d1 execute kickabouts-db --remote --command \
-  "INSERT OR IGNORE INTO users (google_sub, email, display_name, role) VALUES (NULL, 'luisbedoya13@gmail.com', 'Luis', 'admin')"
+  "INSERT OR IGNORE INTO users (google_sub, email, username, role) VALUES (NULL, 'luisbedoya13@gmail.com', 'luis', 'admin')"
 ```
 
 El `google_sub` se completa en el primer login; los demás usuarios se dan de alta desde `/users` (admin).
