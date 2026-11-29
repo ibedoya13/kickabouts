@@ -1,6 +1,6 @@
 import { Layout } from '../components/Layout';
 import type { DrawModality } from '../db/draws';
-import type { UserRow } from '../db/users';
+import type { PlayerOption } from '../db/users';
 import type { SessionUser } from '../types';
 
 /** Teams preloaded from a coop draw (query param ?draw=<id>). */
@@ -12,7 +12,7 @@ export interface MatchFormPresets {
 }
 
 interface MatchFormViewProps {
-  users: UserRow[];
+  users: PlayerOption[];
   error?: string;
   user?: SessionUser;
   presets?: MatchFormPresets;

@@ -10,7 +10,7 @@ import {
   type Modality,
   ValidationError,
 } from '../db/matches';
-import { listUsers } from '../db/users';
+import { listPlayerOptions } from '../db/users';
 import { parseId } from '../lib/parseId';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
@@ -70,7 +70,7 @@ async function renderMatchForm(
   status: 200 | 400 = 200,
   presets?: MatchFormPresets,
 ): Promise<Response> {
-  const users = await listUsers(c.env.DB);
+  const users = await listPlayerOptions(c.env.DB);
   c.status(status);
   return c.render(
     <MatchFormView users={users} error={error} user={user} presets={presets} />,
@@ -226,7 +226,7 @@ matchesRoutes.get('/matches/:id', requireUser, async (c) => {
     );
   }
 
-  const users = await listUsers(c.env.DB);
+  const users = await listPlayerOptions(c.env.DB);
   const creator =
     users.find((candidate) => candidate.id === match.createdBy) ?? null;
   return c.render(

@@ -1,10 +1,11 @@
 import { Layout } from '../components/Layout';
 import type { DrawModality } from '../db/draws';
-import type { UserRow } from '../db/users';
+import type { PlayerOption } from '../db/users';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 
 interface DrawFormViewProps {
-  users: UserRow[];
+  users: PlayerOption[];
   error?: string;
   user?: SessionUser;
 }
@@ -18,9 +19,10 @@ const MODALITY_OPTIONS: { value: DrawModality; players: number }[] = [
 
 /** Form to run a coop draw: modality and a single group of player checkboxes. */
 export function DrawFormView({ users, error, user }: DrawFormViewProps) {
+  const nonce = useNonce();
   return (
     <Layout user={user}>
-      <style>{`
+      <style nonce={nonce}>{`
         .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
         .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; }
         .player-picker { border: 1px solid var(--kb-border); border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }

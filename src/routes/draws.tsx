@@ -11,7 +11,7 @@ import {
   listDraws,
   ValidationError,
 } from '../db/draws';
-import { listUsers } from '../db/users';
+import { listPlayerOptions } from '../db/users';
 import { drawTeams } from '../draw/algorithm';
 import { distributionSignature, playersSignature } from '../draw/signatures';
 import { parseId } from '../lib/parseId';
@@ -42,7 +42,7 @@ async function renderDrawForm(
   error?: string,
   status: 200 | 400 = 200,
 ): Promise<Response> {
-  const users = await listUsers(c.env.DB);
+  const users = await listPlayerOptions(c.env.DB);
   c.status(status);
   return c.render(<DrawFormView users={users} error={error} user={user} />);
 }

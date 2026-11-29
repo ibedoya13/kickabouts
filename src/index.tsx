@@ -4,7 +4,9 @@ import type { PropsWithChildren } from 'hono/jsx';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import { secureHeaders } from 'hono/secure-headers';
 import { readSessionUser } from './auth/session';
+import { cspNonce, contentSecurityPolicy } from './lib/csp';
 import { requestLogger } from './lib/logger';
+import { NonceContext } from './lib/nonce';
 import { authRoutes } from './routes/auth';
 import { drawsRoutes } from './routes/draws';
 import { matchesRoutes } from './routes/matches';
@@ -24,7 +26,10 @@ app.use(
   // makes Chromium send `Origin: null` on form POSTs, which the CSRF guard
   // would reject. 'same-origin' keeps referrers private cross-origin while
   // preserving the Origin header on this app's own form submissions.
-  secureHeaders({ referrerPolicy: 'same-origin' }),
+  secureHeaders({
+    referrerPolicy: 'same-origin',
+    contentSecurityPolicy,
+  }),
 );
 app.use(
   '/api/*',
@@ -39,8 +44,13 @@ app.use(
 // JSX renderer
 app.use(
   '*',
-  jsxRenderer(({ children }: PropsWithChildren) => {
-    return <html lang="es">{children}</html>;
+  jsxRenderer(({ children }: PropsWithChildren, c) => {
+    // The nonce ties the inline styles and scripts to the CSP header.
+    return (
+      <NonceContext.Provider value={cspNonce(c)}>
+        <html lang="es">{children}</html>
+      </NonceContext.Provider>
+    );
   }),
 );
 

@@ -33,7 +33,13 @@ export async function getSessionById(
   }
 }
 
-/** Reads the session cookie from the request and loads the user, or null. */
+/**
+ * Reads the session cookie from the request and loads the user, or null.
+ *
+ * The role stored in the session is only a snapshot: it is revalidated
+ * against the `users` table on every request, so a role change or a user
+ * deletion takes effect immediately instead of after the 7-day TTL.
+ */
 export async function readSessionUser(
   env: Bindings,
   c: Context<AppEnv>,
@@ -42,7 +48,51 @@ export async function readSessionUser(
   if (!sessionId) {
     return null;
   }
-  return getSessionById(env, sessionId);
+  const session = await getSessionById(env, sessionId);
+  if (!session) {
+    return null;
+  }
+  return await revalidateSession(env, sessionId, session);
+}
+
+/**
+ * Revalidates a session against the `users` table.
+ *
+ * - The user must still exist: a deleted user loses access at once.
+ * - The role and the display name come from the database, so a demotion
+ *   applies to the very next request.
+ * - When the account was deleted, the KV entry is dropped too, so the
+ *   session cannot be replayed.
+ */
+async function revalidateSession(
+  env: Bindings,
+  sessionId: string,
+  session: SessionUser,
+): Promise<SessionUser | null> {
+  const row = await env.DB.prepare(
+    'SELECT id, google_sub, email, display_name, role FROM users WHERE id = ?1',
+  )
+    .bind(session.id)
+    .first<{
+      id: number;
+      google_sub: string | null;
+      email: string;
+      display_name: string;
+      role: 'admin' | 'player';
+    }>();
+
+  if (!row) {
+    await env.SESSIONS.delete(`session:${sessionId}`);
+    return null;
+  }
+
+  return {
+    id: row.id,
+    googleSub: row.google_sub ?? session.googleSub,
+    email: row.email,
+    displayName: row.display_name,
+    role: row.role,
+  };
 }
 
 /** Deletes the KV entry and expires the session cookie. */

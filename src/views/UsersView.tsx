@@ -1,5 +1,6 @@
 import { Layout } from '../components/Layout';
 import type { UserRow } from '../db/users';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 
 interface UsersViewProps {
@@ -10,9 +11,10 @@ interface UsersViewProps {
 
 /** Admin-only user management panel. */
 export function UsersView({ users, error, user }: UsersViewProps) {
+  const nonce = useNonce();
   return (
     <Layout user={user}>
-      <style>{`
+      <style nonce={nonce}>{`
         .users-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
         .users-table th, .users-table td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--kb-border); }
         .users-table th { color: var(--kb-field-green); font-weight: 600; }

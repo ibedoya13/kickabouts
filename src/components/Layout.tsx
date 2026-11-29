@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'hono/jsx';
 import { colors } from '../lib/colors';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 
 /** CSS custom properties derived from the palette (single source of truth). */
@@ -16,6 +17,7 @@ interface LayoutProps {
 }
 
 export function Layout({ children, user }: PropsWithChildren<LayoutProps>) {
+  const nonce = useNonce();
   return (
     <html lang="es">
       <head>
@@ -23,7 +25,7 @@ export function Layout({ children, user }: PropsWithChildren<LayoutProps>) {
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <link rel="icon" href="/favicon.ico" />
         <title>Kickabouts</title>
-        <style>{`
+        <style nonce={nonce}>{`
           :root {
             ${paletteVars}
             --kb-border: rgba(255, 255, 255, 0.12);

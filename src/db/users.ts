@@ -9,6 +9,17 @@ export interface UserRow {
   createdAt?: string;
 }
 
+/**
+ * Minimal user data for the player pickers (match and draw forms).
+ *
+ * It deliberately omits the email: those lists are visible to every
+ * authenticated user, so the address stays in the admin view only.
+ */
+export interface PlayerOption {
+  id: number;
+  displayName: string;
+}
+
 /** Raw snake_case shape returned by D1 for the users table. */
 interface UserDbRow {
   id: number;
@@ -38,6 +49,24 @@ export async function listUsers(db: D1Database): Promise<UserRow[]> {
     .prepare(`SELECT ${USER_COLUMNS} FROM users ORDER BY id`)
     .all<UserDbRow>();
   return (results ?? []).map(toUserRow);
+}
+
+/**
+ * Lists the registered players with the minimum data the pickers need.
+ *
+ * Unlike listUsers, this never returns the email address: the match and draw
+ * forms are visible to every authenticated user, not only to admins.
+ */
+export async function listPlayerOptions(
+  db: D1Database,
+): Promise<PlayerOption[]> {
+  const { results } = await db
+    .prepare('SELECT id, display_name FROM users ORDER BY id')
+    .all<{ id: number; display_name: string }>();
+  return (results ?? []).map((row) => ({
+    id: row.id,
+    displayName: row.display_name,
+  }));
 }
 
 /** Finds a user by email, or null when missing. */

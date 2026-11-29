@@ -1,5 +1,6 @@
 import { Layout } from '../components/Layout';
 import type { DrawDetail } from '../db/draws';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 
 interface DrawResultViewProps {
@@ -9,11 +10,12 @@ interface DrawResultViewProps {
 
 /** Single draw page: the two teams plus result recording and redraw actions. */
 export function DrawResultView({ draw, user }: DrawResultViewProps) {
+  const nonce = useNonce();
   const teamA = draw.teams.filter((participant) => participant.team === 'a');
   const teamB = draw.teams.filter((participant) => participant.team === 'b');
   return (
     <Layout user={user}>
-      <style>{`
+      <style nonce={nonce}>{`
         .draw-meta { color: var(--kb-fg-muted); margin-bottom: 1rem; }
         .draw-modality { background: var(--kb-medium-gray); border: 1px solid var(--kb-border); color: var(--kb-pure-white); border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.8rem; font-weight: 600; }
         .draw-teams { display: flex; gap: 1rem; margin-bottom: 1.25rem; }
