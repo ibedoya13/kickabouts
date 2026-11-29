@@ -19,6 +19,7 @@ import {
   readSessionUser,
   setSessionCookie,
 } from '../auth/session';
+import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
 import { NotAuthorizedView } from '../views/NotAuthorizedView';
 
@@ -134,14 +135,15 @@ authRoutes.get('/auth/callback', async (c) => {
   const claims = decodeIdToken(idToken);
 
   // Existing Google-linked account first, then fall back to the email.
+  // Deactivated accounts are excluded: they can no longer sign in.
   let row = await c.env.DB.prepare(
-    `SELECT ${USER_COLUMNS} FROM users WHERE google_sub = ?1`,
+    `SELECT ${USER_COLUMNS} FROM users WHERE google_sub = ?1 AND active = 1`,
   )
     .bind(claims.sub)
     .first<UserRow>();
   if (!row) {
     row = await c.env.DB.prepare(
-      `SELECT ${USER_COLUMNS} FROM users WHERE email = ?1`,
+      `SELECT ${USER_COLUMNS} FROM users WHERE email = ?1 AND active = 1`,
     )
       .bind(claims.email)
       .first<UserRow>();
@@ -172,7 +174,9 @@ authRoutes.get('/auth/callback', async (c) => {
   return c.redirect('/');
 });
 
-authRoutes.post('/logout', async (c) => {
+// verifyOrigin guards against a cross-site logout: an external page could
+// otherwise POST to /logout and end the user's session.
+authRoutes.post('/logout', verifyOrigin, async (c) => {
   await destroySession(c.env, c);
   return c.redirect('/');
 });

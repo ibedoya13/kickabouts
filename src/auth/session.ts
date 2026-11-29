@@ -70,7 +70,7 @@ async function revalidateSession(
   session: SessionUser,
 ): Promise<SessionUser | null> {
   const row = await env.DB.prepare(
-    'SELECT id, google_sub, email, display_name, role FROM users WHERE id = ?1',
+    'SELECT id, google_sub, email, display_name, role, active FROM users WHERE id = ?1',
   )
     .bind(session.id)
     .first<{
@@ -79,9 +79,16 @@ async function revalidateSession(
       email: string;
       display_name: string;
       role: 'admin' | 'player';
+      active: number;
     }>();
 
   if (!row) {
+    await env.SESSIONS.delete(`session:${sessionId}`);
+    return null;
+  }
+
+  // A deactivated user loses the access at once.
+  if (row.active !== 1) {
     await env.SESSIONS.delete(`session:${sessionId}`);
     return null;
   }

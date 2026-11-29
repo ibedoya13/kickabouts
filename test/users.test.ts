@@ -199,7 +199,7 @@ describe('POST /users/:id/delete', () => {
     expect(await countUsersByEmail(admin.email)).toBe(1);
   });
 
-  it('deletes another user and removes the row from D1', async () => {
+  it('deactivates another user and keeps the row in D1', async () => {
     const res = await postForm(
       `/users/${player.id}/delete`,
       {},
@@ -207,7 +207,15 @@ describe('POST /users/:id/delete', () => {
     );
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/users');
-    expect(await countUsersByEmail(player.email)).toBe(0);
+
+    // The row survives (the history references it) but is flagged inactive.
+    expect(await countUsersByEmail(player.email)).toBe(1);
+    const row = await testEnv.DB.prepare(
+      'SELECT active FROM users WHERE email = ?1',
+    )
+      .bind(player.email)
+      .first<{ active: number }>();
+    expect(row?.active).toBe(0);
   });
 
   it('rejects a malformed id instead of deleting the referenced user', async () => {
@@ -245,9 +253,10 @@ describe('POST /users/:id/delete', () => {
     expect(await countUsersByEmail('keepme@test.dev')).toBe(1);
   });
 
-  it('reports a user with match history instead of failing with a 500', async () => {
-    // A participant of an existing match cannot be deleted: the rows
-    // reference the user, so the FK constraint fails.
+  it('deactivates a user with match history without failing', async () => {
+    // A participant of an existing match cannot be hard-deleted: the rows
+    // reference the user, so the FK constraint fails. The route deactivates
+    // instead, keeping the history intact.
     await testEnv.DB.prepare(
       "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'busy@test.dev', 'Busy User', 'player')",
     ).run();
@@ -277,11 +286,24 @@ describe('POST /users/:id/delete', () => {
       {},
       await cookieFor(admin),
     );
-    expect(res.status).toBe(400);
-    expect(await res.text()).toContain(
-      'No se puede eliminar el usuario porque tiene partidos o sorteos registrados.',
-    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/users');
+
+    // The row and its history survive; the user is flagged inactive.
     expect(await countUsersByEmail('busy@test.dev')).toBe(1);
+    const row = await testEnv.DB.prepare(
+      'SELECT active FROM users WHERE email = ?1',
+    )
+      .bind('busy@test.dev')
+      .first<{ active: number }>();
+    expect(row?.active).toBe(0);
+
+    const participations = await testEnv.DB.prepare(
+      'SELECT COUNT(*) AS n FROM match_participants WHERE user_id = ?1',
+    )
+      .bind(busyId)
+      .first<{ n: number }>();
+    expect(participations?.n).toBe(1);
   });
 });
 

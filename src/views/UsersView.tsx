@@ -38,6 +38,7 @@ export function UsersView({ users, error, user }: UsersViewProps) {
                 <th>Nombre</th>
                 <th>Rol</th>
                 <th>Ha iniciado sesión</th>
+                <th>Estado</th>
                 <th>Acciones</th>
               </tr>
             </thead>
@@ -48,12 +49,15 @@ export function UsersView({ users, error, user }: UsersViewProps) {
                   <td>{user.displayName}</td>
                   <td>{user.role === 'admin' ? 'Administrador' : 'Jugador'}</td>
                   <td>{user.googleSub === null ? 'No' : 'Sí'}</td>
+                  <td>{user.active ? 'Activo' : 'Dado de baja'}</td>
                   <td>
-                    <form method="post" action={`/users/${user.id}/delete`}>
-                      <button class="delete-button" type="submit">
-                        Eliminar
-                      </button>
-                    </form>
+                    {user.active ? (
+                      <form method="post" action={`/users/${user.id}/delete`}>
+                        <button class="delete-button" type="submit">
+                          Dar de baja
+                        </button>
+                      </form>
+                    ) : null}
                   </td>
                 </tr>
               ))}

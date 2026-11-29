@@ -6,6 +6,8 @@ export interface UserRow {
   email: string;
   displayName: string;
   role: 'admin' | 'player';
+  /** False when the user was deactivated instead of deleted. */
+  active: boolean;
   createdAt?: string;
 }
 
@@ -27,10 +29,12 @@ interface UserDbRow {
   email: string;
   display_name: string;
   role: 'admin' | 'player';
+  active: number;
   created_at: string;
 }
 
-const USER_COLUMNS = 'id, google_sub, email, display_name, role, created_at';
+const USER_COLUMNS =
+  'id, google_sub, email, display_name, role, active, created_at';
 
 function toUserRow(row: UserDbRow): UserRow {
   return {
@@ -39,11 +43,12 @@ function toUserRow(row: UserDbRow): UserRow {
     email: row.email,
     displayName: row.display_name,
     role: row.role,
+    active: row.active === 1,
     createdAt: row.created_at,
   };
 }
 
-/** Lists every registered user ordered by id. */
+/** Lists every registered user ordered by id, including deactivated ones. */
 export async function listUsers(db: D1Database): Promise<UserRow[]> {
   const { results } = await db
     .prepare(`SELECT ${USER_COLUMNS} FROM users ORDER BY id`)
@@ -56,12 +61,13 @@ export async function listUsers(db: D1Database): Promise<UserRow[]> {
  *
  * Unlike listUsers, this never returns the email address: the match and draw
  * forms are visible to every authenticated user, not only to admins.
+ * Deactivated users are excluded: they can no longer take part in matches.
  */
 export async function listPlayerOptions(
   db: D1Database,
 ): Promise<PlayerOption[]> {
   const { results } = await db
-    .prepare('SELECT id, display_name FROM users ORDER BY id')
+    .prepare('SELECT id, display_name FROM users WHERE active = 1 ORDER BY id')
     .all<{ id: number; display_name: string }>();
   return (results ?? []).map((row) => ({
     id: row.id,
@@ -69,13 +75,20 @@ export async function listPlayerOptions(
   }));
 }
 
-/** Finds a user by email, or null when missing. */
+/**
+ * Finds an active user by email, or null when missing or deactivated.
+ *
+ * The login flow uses this: a deactivated account must not be able to sign
+ * in again.
+ */
 export async function getUserByEmail(
   db: D1Database,
   email: string,
 ): Promise<UserRow | null> {
   const row = await db
-    .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?1`)
+    .prepare(
+      `SELECT ${USER_COLUMNS} FROM users WHERE email = ?1 AND active = 1`,
+    )
     .bind(email)
     .first<UserDbRow>();
   return row === null ? null : toUserRow(row);
@@ -120,10 +133,23 @@ export async function createUser(
   return toUserRow(row);
 }
 
-/** Deletes a user by id; returns whether a row was removed. */
-export async function deleteUser(db: D1Database, id: number): Promise<boolean> {
+/**
+ * Deactivates a user instead of deleting the row.
+ *
+ * The matches, draws and participations reference users(id), so a hard
+ * DELETE fails with a foreign key constraint as soon as the user has any
+ * history. Deactivating keeps that history intact while removing the
+ * access: the session is revalidated against this table on every request
+ * and the login flow ignores inactive accounts.
+ *
+ * Returns whether a row was updated.
+ */
+export async function deactivateUser(
+  db: D1Database,
+  id: number,
+): Promise<boolean> {
   const result = await db
-    .prepare('DELETE FROM users WHERE id = ?1')
+    .prepare('UPDATE users SET active = 0 WHERE id = ?1')
     .bind(id)
     .run();
   return result.meta.changes > 0;

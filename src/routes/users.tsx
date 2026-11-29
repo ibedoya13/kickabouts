@@ -1,10 +1,9 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { requireAdmin, requireUser } from '../auth/middleware';
-import { isForeignKeyError } from '../db/errors';
 import {
   createUser,
-  deleteUser,
+  deactivateUser,
   listUsers,
   ValidationError,
 } from '../db/users';
@@ -105,19 +104,14 @@ usersRoutes.post(
       return c.text('No puedes eliminar tu propio usuario', 400);
     }
 
-    try {
-      await deleteUser(c.env.DB, id);
-    } catch (error) {
-      if (!isForeignKeyError(error)) {
-        throw error;
-      }
-      // The user has history (matches, draws, participations): the rows
-      // reference it, so it cannot be removed. Report it instead of
-      // failing with a 500.
+    // The user is deactivated, not deleted: their match history must
+    // survive, and the access is revoked by the session revalidation.
+    const changed = await deactivateUser(c.env.DB, id);
+    if (!changed) {
       return renderUsersPage(
         c,
         user,
-        'No se puede eliminar el usuario porque tiene partidos o sorteos registrados.',
+        'El usuario no existe o ya estaba dado de baja.',
         400,
       );
     }
