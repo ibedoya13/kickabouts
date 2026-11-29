@@ -3,8 +3,8 @@
 -- NEVER apply this file against the remote database.
 
 INSERT OR IGNORE INTO users (google_sub, email, display_name, role) VALUES
-  (NULL, 'carlos@amarre.com', 'Carlos', 'player'),
-  (NULL, 'jahaziel@amarre.com', 'Jahaziel', 'player'),
-  (NULL, 'hugo@amarre.com', 'Hugo', 'player'),
-  (NULL, 'marlon@amarre.com', 'Marlon', 'player'),
-  (NULL, 'yoniffer@amarre.com', 'Yoniffer', 'player');
+  (NULL, 'carlos@amarrete.com', 'Carlos', 'player'),
+  (NULL, 'jahaziel@amarrete.com', 'Jahaziel', 'player'),
+  (NULL, 'hugo@amarrete.com', 'Hugo', 'player'),
+  (NULL, 'marlon@amarrete.com', 'Marlon', 'player'),
+  (NULL, 'yoniffer@amarrete.com', 'Yoniffer', 'player');

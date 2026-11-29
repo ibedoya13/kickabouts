@@ -49,8 +49,8 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
 - **En producción**: script `scripts/add-user.sh` — registra usuarios en la D1 remota sin entrar a la app:
 
   ```bash
-  ./scripts/add-user.sh jugador@amarre.com "Nombre"            # rol player (default)
-  ./scripts/add-user.sh jefe@amarre.com "Nombre" admin         # rol admin
+  ./scripts/add-user.sh jugador@amarrete.com "Nombre"            # rol player (default)
+  ./scripts/add-user.sh jefe@amarrete.com "Nombre" admin         # rol admin
   ./scripts/add-user.sh list                                   # listar usuarios remotos
   ```
 

@@ -6,9 +6,9 @@
 #   ./scripts/add-user.sh [--local] list
 #
 # Examples:
-#   ./scripts/add-user.sh carlos@amarre.com Carlos            # player (default)
-#   ./scripts/add-user.sh luis@amarre.com Luis admin          # administrator
-#   ./scripts/add-user.sh --local carlos@amarre.com Carlos    # local dev DB
+#   ./scripts/add-user.sh carlos@amarrete.com Carlos            # player (default)
+#   ./scripts/add-user.sh luis@amarrete.com Luis admin          # administrator
+#   ./scripts/add-user.sh --local carlos@amarrete.com Carlos    # local dev DB
 #   ./scripts/add-user.sh list                                # list remote users
 #
 # The google_sub starts NULL and is linked on the user's first Google login.
