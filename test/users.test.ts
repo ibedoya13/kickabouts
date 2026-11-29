@@ -209,6 +209,80 @@ describe('POST /users/:id/delete', () => {
     expect(res.headers.get('location')).toBe('/users');
     expect(await countUsersByEmail(player.email)).toBe(0);
   });
+
+  it('rejects a malformed id instead of deleting the referenced user', async () => {
+    // '1abc' must not be read as user 1: Number.parseInt('1abc', 10) === 1.
+    const res = await postForm(
+      `/users/${admin.id}abc/delete`,
+      {},
+      await cookieFor(admin),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain(
+      'El identificador de usuario no es válido.',
+    );
+    expect(await countUsersByEmail(admin.email)).toBe(1);
+  });
+
+  it('rejects a malformed id for another user and leaves the row intact', async () => {
+    // Seed a dedicated user: the shared `player` row is deleted by the
+    // previous test.
+    await testEnv.DB.prepare(
+      "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'keepme@test.dev', 'Keep Me', 'player')",
+    ).run();
+    const keep = await testEnv.DB.prepare(
+      'SELECT id FROM users WHERE email = ?1',
+    )
+      .bind('keepme@test.dev')
+      .first<{ id: number }>();
+
+    const res = await postForm(
+      `/users/${keep?.id}abc/delete`,
+      {},
+      await cookieFor(admin),
+    );
+    expect(res.status).toBe(400);
+    expect(await countUsersByEmail('keepme@test.dev')).toBe(1);
+  });
+
+  it('reports a user with match history instead of failing with a 500', async () => {
+    // A participant of an existing match cannot be deleted: the rows
+    // reference the user, so the FK constraint fails.
+    await testEnv.DB.prepare(
+      "INSERT INTO users (google_sub, email, display_name, role) VALUES (NULL, 'busy@test.dev', 'Busy User', 'player')",
+    ).run();
+    const busy = await testEnv.DB.prepare(
+      'SELECT id FROM users WHERE email = ?1',
+    )
+      .bind('busy@test.dev')
+      .first<{ id: number }>();
+    const busyId = busy?.id as number;
+
+    await testEnv.DB.prepare(
+      'INSERT INTO matches (modality, score_team_a, score_team_b, played_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5)',
+    )
+      .bind('1v1', 3, 1, '2026-01-01', admin.id)
+      .run();
+    const match = await testEnv.DB.prepare(
+      'SELECT id FROM matches ORDER BY id DESC LIMIT 1',
+    ).first<{ id: number }>();
+    await testEnv.DB.prepare(
+      'INSERT INTO match_participants (match_id, user_id, team) VALUES (?1, ?2, ?3)',
+    )
+      .bind(match?.id, busyId, 'b')
+      .run();
+
+    const res = await postForm(
+      `/users/${busyId}/delete`,
+      {},
+      await cookieFor(admin),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain(
+      'No se puede eliminar el usuario porque tiene partidos o sorteos registrados.',
+    );
+    expect(await countUsersByEmail('busy@test.dev')).toBe(1);
+  });
 });
 
 describe('Origin: null form submissions (Chromium + no-referrer quirk)', () => {

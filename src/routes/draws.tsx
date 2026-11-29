@@ -14,6 +14,7 @@ import {
 import { listUsers } from '../db/users';
 import { drawTeams } from '../draw/algorithm';
 import { distributionSignature, playersSignature } from '../draw/signatures';
+import { parseId } from '../lib/parseId';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
 import { DrawFormView } from '../views/DrawFormView';
@@ -158,8 +159,8 @@ drawsRoutes.post('/draws', verifyOrigin, requireUser, async (c) => {
 
 // '/draws/new' must be registered before the ':id' param route.
 drawsRoutes.get('/draws/:id', requireUser, async (c) => {
-  const id = Number.parseInt(c.req.param('id'), 10);
-  const draw = Number.isInteger(id) ? await getDraw(c.env.DB, id) : null;
+  const id = parseId(c.req.param('id'));
+  const draw = id === null ? null : await getDraw(c.env.DB, id);
   if (!draw) {
     return renderDrawNotFound(c);
   }
@@ -172,10 +173,8 @@ drawsRoutes.post('/draws/:id/redraw', verifyOrigin, requireUser, async (c) => {
     return c.redirect('/login');
   }
 
-  const id = Number.parseInt(c.req.param('id'), 10);
-  const previousDraw = Number.isInteger(id)
-    ? await getDraw(c.env.DB, id)
-    : null;
+  const id = parseId(c.req.param('id'));
+  const previousDraw = id === null ? null : await getDraw(c.env.DB, id);
   if (!previousDraw) {
     return renderDrawNotFound(c);
   }

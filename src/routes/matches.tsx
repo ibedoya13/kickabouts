@@ -11,6 +11,7 @@ import {
   ValidationError,
 } from '../db/matches';
 import { listUsers } from '../db/users';
+import { parseId } from '../lib/parseId';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
 import { MatchDetailView } from '../views/MatchDetailView';
@@ -114,10 +115,8 @@ matchesRoutes.get('/matches', requireUser, async (c) => {
 matchesRoutes.get('/matches/new', requireUser, async (c) => {
   // Optional preload of teams drawn by a coop draw (?draw=<id>); an unknown
   // or malformed id silently renders the plain form.
-  const drawId = Number.parseInt(c.req.query('draw') ?? '', 10);
-  const draw = Number.isInteger(drawId)
-    ? await getDraw(c.env.DB, drawId)
-    : null;
+  const drawId = parseId(c.req.query('draw'));
+  const draw = drawId === null ? null : await getDraw(c.env.DB, drawId);
   const presets = draw
     ? {
         modality: draw.modality,
@@ -212,8 +211,8 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
 
 // '/matches/new' must be registered before the ':id' param route.
 matchesRoutes.get('/matches/:id', requireUser, async (c) => {
-  const id = Number.parseInt(c.req.param('id'), 10);
-  const match = Number.isInteger(id) ? await getMatch(c.env.DB, id) : null;
+  const id = parseId(c.req.param('id'));
+  const match = id === null ? null : await getMatch(c.env.DB, id);
   if (!match) {
     c.status(404);
     return c.render(

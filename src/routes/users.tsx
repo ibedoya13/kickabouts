@@ -1,12 +1,14 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { requireAdmin, requireUser } from '../auth/middleware';
+import { isForeignKeyError } from '../db/errors';
 import {
   createUser,
   deleteUser,
   listUsers,
   ValidationError,
 } from '../db/users';
+import { parseId } from '../lib/parseId';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
 import { UsersView } from '../views/UsersView';
@@ -87,14 +89,39 @@ usersRoutes.post(
   requireAdmin,
   async (c) => {
     const user = c.get('user');
-    const id = Number.parseInt(c.req.param('id'), 10);
+    // Strict parsing: '1abc' must not be read as user 1.
+    const id = parseId(c.req.param('id'));
+
+    if (id === null) {
+      return renderUsersPage(
+        c,
+        user,
+        'El identificador de usuario no es válido.',
+        400,
+      );
+    }
 
     if (user && id === user.id) {
       return c.text('No puedes eliminar tu propio usuario', 400);
     }
-    if (Number.isInteger(id)) {
+
+    try {
       await deleteUser(c.env.DB, id);
+    } catch (error) {
+      if (!isForeignKeyError(error)) {
+        throw error;
+      }
+      // The user has history (matches, draws, participations): the rows
+      // reference it, so it cannot be removed. Report it instead of
+      // failing with a 500.
+      return renderUsersPage(
+        c,
+        user,
+        'No se puede eliminar el usuario porque tiene partidos o sorteos registrados.',
+        400,
+      );
     }
+
     return c.redirect('/users');
   },
 );
