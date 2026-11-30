@@ -9,24 +9,95 @@ interface UsersViewProps {
   user?: SessionUser;
 }
 
-/** Admin-only user management panel. */
+/**
+ * Dependency-free script that opens the per-user `<dialog>` from its manage
+ * button, closes it on the backdrop, the close button or Escape, and asks for
+ * confirmation before deactivating an account.
+ */
+const userDialogScript = `(function () {
+  function openDialog(id) {
+    var dialog = document.getElementById(id);
+    if (!dialog) return;
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
+  }
+  function closeDialog(dialog) {
+    if (typeof dialog.close === 'function') {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
+  }
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-dialog-target]'),
+    function (trigger) {
+      trigger.addEventListener('click', function () {
+        openDialog(trigger.getAttribute('data-dialog-target'));
+      });
+    },
+  );
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-dialog-close]'),
+    function (button) {
+      button.addEventListener('click', function () {
+        var dialog = button.closest('dialog');
+        if (dialog) closeDialog(dialog);
+      });
+    },
+  );
+  Array.prototype.forEach.call(
+    document.querySelectorAll('dialog.user-dialog'),
+    function (dialog) {
+      // A click on the backdrop reports the dialog element as the target.
+      dialog.addEventListener('click', function (event) {
+        if (event.target === dialog) closeDialog(dialog);
+      });
+    },
+  );
+  Array.prototype.forEach.call(
+    document.querySelectorAll('form[data-confirm]'),
+    function (form) {
+      form.addEventListener('submit', function (event) {
+        if (!window.confirm(form.getAttribute('data-confirm'))) {
+          event.preventDefault();
+        }
+      });
+    },
+  );
+})();`;
+
+/** Admin-only user management panel: a compact list plus one dialog per user. */
 export function UsersView({ users, error, user }: UsersViewProps) {
   const nonce = useNonce();
   return (
     <Layout user={user}>
       <style nonce={nonce}>{`
-        .users-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-        .users-table th, .users-table td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--kb-border); }
-        .users-table th { color: var(--kb-field-green); font-weight: 600; }
-        .users-table form { margin: 0; }
+        .user-list { list-style: none; margin: 1rem 0 0; padding: 0; }
+        .user-list li { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--kb-border); }
+        .user-list li:last-child { border-bottom: none; }
+        .user-list-name { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; overflow-wrap: anywhere; }
+        .user-badge { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--kb-competition-red); border: 1px solid currentColor; border-radius: 999px; padding: 0.05rem 0.45rem; }
+        .manage-button { margin-left: auto; background: transparent; color: var(--kb-field-green); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; font: inherit; white-space: nowrap; }
+        .manage-button:hover { border-color: var(--kb-field-green); }
+        .user-dialog { background: var(--kb-medium-gray); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 12px; padding: 1.5rem; width: calc(100% - 2rem); max-width: 26rem; max-height: calc(100vh - 2rem); overflow: auto; margin: auto; }
+        .user-dialog::backdrop { background: rgba(15, 23, 42, 0.75); }
+        .user-dialog h3 { color: var(--kb-pure-white); margin-bottom: 0.75rem; overflow-wrap: anywhere; }
+        .user-meta { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; margin-bottom: 1rem; font-size: 0.9rem; }
+        .user-meta dt { color: var(--kb-fg-muted); }
+        .user-meta dd { color: var(--kb-pure-white); overflow-wrap: anywhere; }
+        .rename-form { margin-bottom: 1rem; }
         .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
-        .field input, .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; }
-        .delete-button { background: var(--kb-competition-red); color: var(--kb-pure-white); border: none; border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; }
-        .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
-        .inline-username { display: flex; gap: 0.5rem; align-items: center; }
-        .inline-username input { width: 10rem; }
-        .rename-button { background: transparent; color: var(--kb-field-green); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.3rem 0.6rem; cursor: pointer; }
+        .field input, .field select { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.5rem; font: inherit; }
+        .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; font: inherit; }
+        .delete-button { background: var(--kb-competition-red); color: var(--kb-pure-white); border: none; border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; font: inherit; white-space: nowrap; }
+        .close-button { background: transparent; color: var(--kb-fg-muted); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; font: inherit; white-space: nowrap; }
+        .close-button:hover { color: var(--kb-pure-white); }
+        .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
         .form-error { color: var(--kb-competition-red); margin-bottom: 1rem; }
+        .card h3 { color: var(--kb-pure-white); margin-bottom: 0.75rem; }
       `}</style>
       <div class="card">
         <h2>Gestión de usuarios</h2>
@@ -34,59 +105,85 @@ export function UsersView({ users, error, user }: UsersViewProps) {
         {users.length === 0 ? (
           <p>No hay usuarios registrados todavía.</p>
         ) : (
-          <table class="users-table">
-            <thead>
-              <tr>
-                <th>Nombre de usuario</th>
-                <th>Correo</th>
-                <th>Rol</th>
-                <th>Ha iniciado sesión</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <form
-                      class="inline-username"
-                      method="post"
-                      action={`/users/${row.id}/username`}
-                    >
-                      <input
-                        name="username"
-                        type="text"
-                        value={row.username}
-                        minlength={3}
-                        maxlength={16}
-                        pattern="[A-Za-z0-9_-]+"
-                        aria-label={`Nombre de usuario de ${row.username}`}
-                      />
-                      <button class="rename-button" type="submit">
-                        Guardar
-                      </button>
-                    </form>
-                  </td>
-                  <td>{row.email}</td>
-                  <td>{row.role === 'admin' ? 'Administrador' : 'Jugador'}</td>
-                  <td>{row.googleSub === null ? 'No' : 'Sí'}</td>
-                  <td>{row.active ? 'Activo' : 'Dado de baja'}</td>
-                  <td>
-                    {row.active ? (
-                      <form method="post" action={`/users/${row.id}/delete`}>
-                        <button class="delete-button" type="submit">
-                          Dar de baja
-                        </button>
-                      </form>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul class="user-list">
+            {users.map((row) => (
+              <li>
+                <span class="user-list-name">
+                  {row.username}
+                  {row.active ? null : (
+                    <span class="user-badge">Dado de baja</span>
+                  )}
+                </span>
+                <button
+                  class="manage-button"
+                  type="button"
+                  aria-haspopup="dialog"
+                  data-dialog-target={`user-${row.id}`}
+                >
+                  Gestionar
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
+      {users.map((row) => (
+        <dialog
+          class="user-dialog"
+          id={`user-${row.id}`}
+          aria-labelledby={`user-${row.id}-title`}
+        >
+          <h3 id={`user-${row.id}-title`}>{row.username}</h3>
+          <dl class="user-meta">
+            <dt>Correo</dt>
+            <dd>{row.email}</dd>
+            <dt>Rol</dt>
+            <dd>{row.role === 'admin' ? 'Administrador' : 'Jugador'}</dd>
+            <dt>Ha iniciado sesión</dt>
+            <dd>{row.googleSub === null ? 'No' : 'Sí'}</dd>
+            <dt>Estado</dt>
+            <dd>{row.active ? 'Activo' : 'Dado de baja'}</dd>
+          </dl>
+          <form
+            class="rename-form"
+            method="post"
+            action={`/users/${row.id}/username`}
+          >
+            <label class="field">
+              Nombre de usuario
+              <input
+                name="username"
+                type="text"
+                value={row.username}
+                minlength={3}
+                maxlength={16}
+                pattern="[A-Za-z0-9_-]+"
+                required
+                aria-label={`Nombre de usuario de ${row.username}`}
+              />
+            </label>
+            <button class="submit-button" type="submit">
+              Guardar nombre
+            </button>
+          </form>
+          <div class="dialog-actions">
+            {row.active && row.id !== user?.id ? (
+              <form
+                method="post"
+                action={`/users/${row.id}/delete`}
+                data-confirm={`¿Dar de baja a ${row.username}? Su historial de partidos se conserva.`}
+              >
+                <button class="delete-button" type="submit">
+                  Dar de baja
+                </button>
+              </form>
+            ) : null}
+            <button class="close-button" type="button" data-dialog-close>
+              Cerrar
+            </button>
+          </div>
+        </dialog>
+      ))}
       <div class="card">
         <h3>Nuevo usuario</h3>
         <form method="post" action="/users">
@@ -117,6 +214,10 @@ export function UsersView({ users, error, user }: UsersViewProps) {
           </button>
         </form>
       </div>
+      <script
+        nonce={nonce}
+        dangerouslySetInnerHTML={{ __html: userDialogScript }}
+      />
     </Layout>
   );
 }

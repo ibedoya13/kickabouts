@@ -116,6 +116,64 @@ describe('GET /users', () => {
     expect(body).toContain('admin@test.dev');
     expect(body).toContain('player@test.dev');
   });
+
+  it('keeps the standard page width instead of widening the layout', async () => {
+    // The admin page must align with the rest of the site, so no wide
+    // container and no horizontally scrolling table.
+    const res = await SELF.fetch('https://example.com/users', {
+      headers: { cookie: await cookieFor(admin) },
+    });
+    const body = await res.text();
+    expect(body).toContain('class="container"');
+    expect(body).not.toContain('container-wide');
+    expect(body).not.toContain('<table');
+  });
+
+  it('lists every user with a button that opens their details', async () => {
+    const res = await SELF.fetch('https://example.com/users', {
+      headers: { cookie: await cookieFor(admin) },
+    });
+    const body = await res.text();
+
+    expect(body).toContain('AdminUser');
+    expect(body).toContain('PlayerUser');
+    expect(body).toContain(`data-dialog-target="user-${admin.id}"`);
+    expect(body).toContain(`data-dialog-target="user-${player.id}"`);
+    expect(body.match(/>Gestionar</g)).toHaveLength(2);
+  });
+
+  it('hides the user details inside a dialog per user', async () => {
+    const res = await SELF.fetch('https://example.com/users', {
+      headers: { cookie: await cookieFor(admin) },
+    });
+    const body = await res.text();
+
+    expect(body).toContain(`<dialog class="user-dialog" id="user-${admin.id}"`);
+    expect(body).toContain('admin@test.dev');
+    expect(body).toContain('Correo');
+    expect(body).toContain('Ha iniciado sesión');
+    expect(body).toContain('Estado');
+  });
+
+  it('offers the rename and deactivation actions inside the dialog', async () => {
+    const res = await SELF.fetch('https://example.com/users', {
+      headers: { cookie: await cookieFor(admin) },
+    });
+    const body = await res.text();
+
+    expect(body).toContain(`action="/users/${player.id}/username"`);
+    expect(body).toContain(`action="/users/${player.id}/delete"`);
+    // An admin cannot deactivate their own account, so that form is absent.
+    expect(body).not.toContain(`action="/users/${admin.id}/delete"`);
+  });
+
+  it('wires the dialogs with a nonce-tagged script', async () => {
+    const res = await SELF.fetch('https://example.com/users', {
+      headers: { cookie: await cookieFor(admin) },
+    });
+    const body = await res.text();
+    expect(body).toMatch(/<script nonce="[^"]+">[\s\S]*showModal/);
+  });
 });
 
 describe('POST /users', () => {
