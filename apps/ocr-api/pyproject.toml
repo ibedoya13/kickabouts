@@ -1,0 +1,23 @@
+[project]
+name = "screenshot-ocr-api"
+version = "0.1.0"
+description = "PoC API to extract text and structured data from screenshots using PaddleOCR PP-OCRv6"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "python-multipart>=0.0.9",
+    "pydantic-settings>=2.4",
+    "pillow>=10.4",
+    "paddleocr==3.7.0",
+    "paddlepaddle==3.3.1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false

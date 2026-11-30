@@ -34,3 +34,8 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Python (apps/ocr-api; su .gitignore cubre el detalle)
+**/.venv/
+**/__pycache__/
+**/*.pyc
