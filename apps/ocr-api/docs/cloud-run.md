@@ -1,8 +1,25 @@
 # Despliegue en Cloud Run
 
-La API OCR se despliega como un servicio independiente del Worker de Cloudflare
+La API OCR se despliega como servicio independiente del Worker de Cloudflare
 que sirve la app. Se construye con Cloud Build y corre en Cloud Run dentro del
 proyecto de GCP (por defecto, el proyecto configurado en `gcloud`).
+
+## Roster: la app es la fuente de verdad
+
+El endpoint `POST /api/v1/extract` acepta un campo de formulario opcional
+`roster` con un JSON de usernames:
+
+```bash
+curl -F "file=@captura.png" -F 'roster=["Amarrete","crak_kio"]' \
+  http://127.0.0.1:8000/api/v1/extract
+```
+
+Con roster, las lecturas del OCR se ajustan a esa grafía exacta (el modelo
+confunde `0`/`O`, `l`/`I`/`1`), así que el llamador puede emparejar el
+resultado contra sus propios usuarios sin adivinar. Sin roster se usan las
+variables `OCR_KNOWN_USERNAMES` y `OCR_TEAM_ALIASES` del entorno.
+
+Es lo que hace la app web: manda los participantes del partido como roster.
 
 ## Requisitos
 

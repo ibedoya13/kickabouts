@@ -558,12 +558,14 @@ describe('participant scores', () => {
         username: 'PlayerOne',
         team: 'a',
         score: 1850,
+        stats: null,
       },
       {
         userId: user2,
         username: 'PlayerTwo',
         team: 'a',
         score: 940,
+        stats: null,
       },
     ]);
     expect(detail?.teamB).toEqual([
@@ -572,12 +574,14 @@ describe('participant scores', () => {
         username: 'PlayerThree',
         team: 'b',
         score: 2000,
+        stats: null,
       },
       {
         userId: user4,
         username: 'PlayerFour',
         team: 'b',
         score: 800,
+        stats: null,
       },
     ]);
 
@@ -716,12 +720,14 @@ describe('getMatch', () => {
         username: 'PlayerTwo',
         team: 'a',
         score: null,
+        stats: null,
       },
       {
         userId: user4,
         username: 'PlayerFour',
         team: 'a',
         score: null,
+        stats: null,
       },
     ]);
     expect(detail?.teamB).toEqual([
@@ -730,12 +736,14 @@ describe('getMatch', () => {
         username: 'PlayerOne',
         team: 'b',
         score: null,
+        stats: null,
       },
       {
         userId: user3,
         username: 'PlayerThree',
         team: 'b',
         score: null,
+        stats: null,
       },
     ]);
   });

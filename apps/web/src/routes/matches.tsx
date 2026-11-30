@@ -5,12 +5,24 @@ import { Layout } from '../components/Layout';
 import { getDraw } from '../db/draws';
 import {
   createMatch,
+  emptyStats,
   getMatch,
   listMatches,
   type Modality,
+  type ParticipantStatsInput,
+  type ParticipantUser,
+  type PlayerStats,
+  STAT_FIELDS,
+  updateParticipantStats,
   ValidationError,
 } from '../db/matches';
 import { listPlayerOptions } from '../db/users';
+import {
+  extractPlayers,
+  matchPlayersByUsername,
+  OcrApiError,
+  type OcrPlayer,
+} from '../lib/ocr';
 import { parseId } from '../lib/parseId';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
@@ -103,6 +115,102 @@ function parseParticipantIds(values: (string | File)[]): number[] {
     }
   }
   return ids;
+}
+
+/**
+ * Parses the manual stats form: one group of six inputs per participant.
+ *
+ * The field names are `stat_<userId>_<statField>`. A blank input leaves that
+ * stat untouched (null), and a malformed value is reported as an error
+ * instead of being silently ignored.
+ */
+function parseStatsForm(
+  formData: FormData,
+  participants: ParticipantUser[],
+): { inputs: ParticipantStatsInput[]; error?: string } {
+  const inputs: ParticipantStatsInput[] = [];
+
+  for (const participant of participants) {
+    const stats: PlayerStats = emptyStats();
+    let filled = false;
+
+    for (const field of STAT_FIELDS) {
+      const raw = formData.get(`stat_${participant.userId}_${field}`);
+      if (raw === null) {
+        continue;
+      }
+      if (typeof raw !== 'string') {
+        return { inputs: [], error: 'No se pudieron leer las estadísticas.' };
+      }
+      const trimmed = raw.trim();
+      if (trimmed === '') {
+        continue;
+      }
+      const parsed = Number(trimmed);
+      if (!Number.isInteger(parsed)) {
+        return {
+          inputs: [],
+          error: `Las estadísticas de ${participant.username} deben ser números enteros.`,
+        };
+      }
+      stats[field] = parsed;
+      filled = true;
+    }
+
+    if (!filled) {
+      continue;
+    }
+
+    const score = parseInteger(formData.get(`score_${participant.userId}`));
+    inputs.push({ userId: participant.userId, stats, score });
+  }
+
+  return { inputs };
+}
+
+/** Renders the match detail page with an optional message. */
+async function renderMatchDetail(
+  c: Context<AppEnv>,
+  matchId: number,
+  options: {
+    error?: string;
+    notice?: string;
+    status?: 200 | 400 | 404;
+  } = {},
+): Promise<Response> {
+  const match = await getMatch(c.env.DB, matchId);
+  if (!match) {
+    c.status(404);
+    return c.render(
+      <Layout user={c.get('user')}>
+        <div class="card">
+          <h2>Partido no encontrado</h2>
+          <p>El partido que buscás no existe o fue eliminado.</p>
+          <a href="/matches">Volver al historial</a>
+        </div>
+      </Layout>,
+    );
+  }
+
+  const users = await listPlayerOptions(c.env.DB);
+  const creator =
+    users.find((candidate) => candidate.id === match.createdBy) ?? null;
+  const user = c.get('user');
+  const canEdit =
+    user !== undefined &&
+    (user.role === 'admin' || user.id === match.createdBy);
+
+  c.status(options.status ?? 200);
+  return c.render(
+    <MatchDetailView
+      match={match}
+      creator={creator}
+      user={user}
+      canEdit={canEdit}
+      error={options.error}
+      notice={options.notice}
+    />,
+  );
 }
 
 export const matchesRoutes = new Hono<AppEnv>();
@@ -209,27 +317,183 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
   }
 });
 
+/**
+ * Manual stats update: the six statistics (and optionally the total points)
+ * of the participants of a match.
+ */
+matchesRoutes.post(
+  '/matches/:id/stats',
+  verifyOrigin,
+  requireUser,
+  async (c) => {
+    const user = c.get('user');
+    if (!user) {
+      return c.redirect('/login');
+    }
+
+    const id = parseId(c.req.param('id'));
+    if (id === null) {
+      return c.text('Partido no encontrado', 404);
+    }
+    const match = await getMatch(c.env.DB, id);
+    if (!match) {
+      return c.text('Partido no encontrado', 404);
+    }
+    if (user.role !== 'admin' && user.id !== match.createdBy) {
+      return c.text('Acceso denegado', 403);
+    }
+
+    const participants = [...match.teamA, ...match.teamB];
+    const formData = await c.req.raw.formData();
+    const { inputs, error } = parseStatsForm(formData, participants);
+    if (error) {
+      return renderMatchDetail(c, id, { error, status: 400 });
+    }
+    if (inputs.length === 0) {
+      return renderMatchDetail(c, id, {
+        error: 'Ingresá al menos una estadística para guardar.',
+        status: 400,
+      });
+    }
+
+    const result = await updateParticipantStats(c.env.DB, id, inputs);
+    const updated = result.updated.length;
+    if (updated === 0) {
+      return renderMatchDetail(c, id, {
+        error: 'No se pudo actualizar ninguna estadística.',
+        status: 400,
+      });
+    }
+    return renderMatchDetail(c, id, {
+      notice: `Se actualizaron las estadísticas de ${updated} jugador${
+        updated === 1 ? '' : 'es'
+      }.`,
+    });
+  },
+);
+
+/**
+ * Stats update through the OCR API: the admin uploads a screenshot of the
+ * Team Evaluation screen and the extracted values are stored.
+ *
+ * The columns are matched to the participants by username, never by position:
+ * the own team can appear in the middle of the capture.
+ */
+matchesRoutes.post(
+  '/matches/:id/stats/extract',
+  verifyOrigin,
+  requireUser,
+  async (c) => {
+    const user = c.get('user');
+    if (!user) {
+      return c.redirect('/login');
+    }
+
+    const id = parseId(c.req.param('id'));
+    if (id === null) {
+      return c.text('Partido no encontrado', 404);
+    }
+    const match = await getMatch(c.env.DB, id);
+    if (!match) {
+      return c.text('Partido no encontrado', 404);
+    }
+    if (user.role !== 'admin' && user.id !== match.createdBy) {
+      return c.text('Acceso denegado', 403);
+    }
+
+    const formData = await c.req.raw.formData();
+    const file = formData.get('file');
+    if (!(file instanceof File) || file.size === 0) {
+      return renderMatchDetail(c, id, {
+        error: 'Subí una captura de pantalla para extraer las estadísticas.',
+        status: 400,
+      });
+    }
+
+    const participants = [...match.teamA, ...match.teamB];
+
+    let players: OcrPlayer[];
+    try {
+      players = await extractPlayers(
+        {
+          baseUrl: c.env.OCR_API_URL,
+          apiKey: c.env.OCR_API_KEY,
+        },
+        file,
+        file.name,
+        // The registered usernames are the source of truth: the API snaps
+        // the OCR readings to these spellings.
+        participants.map((participant) => participant.username),
+      );
+    } catch (error) {
+      if (error instanceof OcrApiError) {
+        return renderMatchDetail(c, id, {
+          error: error.message,
+          status: 400,
+        });
+      }
+      throw error;
+    }
+
+    if (players.length === 0) {
+      return renderMatchDetail(c, id, {
+        error: 'La captura no contiene columnas de jugadores legibles.',
+        status: 400,
+      });
+    }
+
+    const { matched, unmatched } = matchPlayersByUsername(
+      participants,
+      players,
+    );
+    if (matched.length === 0) {
+      const names = players
+        .map((player) => player.username ?? player.team_name ?? 'desconocido')
+        .join(', ');
+      return renderMatchDetail(c, id, {
+        error: `No se encontró ningún jugador del partido en la captura (${names}).`,
+        status: 400,
+      });
+    }
+
+    const inputs: ParticipantStatsInput[] = matched.map(
+      ({ participant, player }) => ({
+        userId: participant.userId,
+        stats: {
+          offensivePositioning: player.stats.offensive_positioning,
+          shooting: player.stats.shooting,
+          dueling: player.stats.dueling,
+          defensivePositioning: player.stats.defensive_positioning,
+          passing: player.stats.passing,
+          dribbling: player.stats.dribbling,
+        },
+        score: player.total_points,
+      }),
+    );
+
+    await updateParticipantStats(c.env.DB, id, inputs);
+
+    const parts = [
+      `Se actualizaron las estadísticas de ${matched.length} jugador${
+        matched.length === 1 ? '' : 'es'
+      }.`,
+    ];
+    if (unmatched.length > 0) {
+      parts.push(
+        `Se ignoraron ${unmatched.length} columna${
+          unmatched.length === 1 ? '' : 's'
+        } que no corresponden a jugadores del partido.`,
+      );
+    }
+    return renderMatchDetail(c, id, { notice: parts.join(' ') });
+  },
+);
+
 // '/matches/new' must be registered before the ':id' param route.
 matchesRoutes.get('/matches/:id', requireUser, async (c) => {
   const id = parseId(c.req.param('id'));
-  const match = id === null ? null : await getMatch(c.env.DB, id);
-  if (!match) {
-    c.status(404);
-    return c.render(
-      <Layout user={c.get('user')}>
-        <div class="card">
-          <h2>Partido no encontrado</h2>
-          <p>El partido que buscás no existe o fue eliminado.</p>
-          <a href="/matches">Volver al historial</a>
-        </div>
-      </Layout>,
-    );
+  if (id === null) {
+    return renderMatchDetail(c, 0, { status: 404 });
   }
-
-  const users = await listPlayerOptions(c.env.DB);
-  const creator =
-    users.find((candidate) => candidate.id === match.createdBy) ?? null;
-  return c.render(
-    <MatchDetailView match={match} creator={creator} user={c.get('user')} />,
-  );
+  return renderMatchDetail(c, id);
 });

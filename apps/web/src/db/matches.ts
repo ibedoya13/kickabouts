@@ -1,6 +1,62 @@
 export type Modality = '1v1' | '2v2' | '2v3' | '3v3';
 export type MatchTeam = 'a' | 'b';
 
+/**
+ * The six eFootball Team Evaluation statistics, one set per player.
+ *
+ * Every field is nullable because a match may record the total score without
+ * the detailed stats, and the stats can be completed later (manually or from
+ * an OCR extraction). The values can be negative: eFootball subtracts points
+ * from a stat ('passing' reached -481 in a real capture).
+ */
+export interface PlayerStats {
+  offensivePositioning: number | null;
+  shooting: number | null;
+  dueling: number | null;
+  defensivePositioning: number | null;
+  passing: number | null;
+  dribbling: number | null;
+}
+
+/** The stat fields, in display order. */
+export const STAT_FIELDS = [
+  'offensivePositioning',
+  'shooting',
+  'dueling',
+  'defensivePositioning',
+  'passing',
+  'dribbling',
+] as const;
+
+export type StatField = (typeof STAT_FIELDS)[number];
+
+/** Spanish labels for the stat fields, used in the views. */
+export const STAT_LABELS: Record<StatField, string> = {
+  offensivePositioning: 'Colocación ofensiva',
+  shooting: 'Tiros',
+  dueling: 'Duelo',
+  defensivePositioning: 'Colocación defensiva',
+  passing: 'Pases',
+  dribbling: 'Drible',
+};
+
+/** An empty stats object: every stat unknown. */
+export function emptyStats(): PlayerStats {
+  return {
+    offensivePositioning: null,
+    shooting: null,
+    dueling: null,
+    defensivePositioning: null,
+    passing: null,
+    dribbling: null,
+  };
+}
+
+/** Whether every stat of the entry is still missing. */
+export function statsAreEmpty(stats: PlayerStats): boolean {
+  return STAT_FIELDS.every((field) => stats[field] === null);
+}
+
 export interface MatchParticipantInput {
   userId: number;
   team: MatchTeam;
@@ -29,6 +85,8 @@ export interface ParticipantUser {
   username: string;
   team: MatchTeam;
   score: number | null;
+  /** The six detailed stats, null when none of them is recorded yet. */
+  stats: PlayerStats | null;
 }
 
 export interface MatchDetail {
@@ -64,10 +122,51 @@ interface ParticipantRow {
   username: string;
   team: string;
   score: number | null;
+  offensive_positioning: number | null;
+  shooting: number | null;
+  dueling: number | null;
+  defensive_positioning: number | null;
+  passing: number | null;
+  dribbling: number | null;
 }
 
 interface ParticipantWithDrawRow extends ParticipantRow {
   drawId: number;
+}
+
+/**
+ * The participant columns, including the six stats. Shared by getMatch and
+ * listMatches so both read exactly the same shape.
+ */
+const PARTICIPANT_COLUMNS = `
+  mp.user_id AS userId,
+  u.username AS username,
+  mp.team AS team,
+  mp.score AS score,
+  mp.offensive_positioning AS offensive_positioning,
+  mp.shooting AS shooting,
+  mp.dueling AS dueling,
+  mp.defensive_positioning AS defensive_positioning,
+  mp.passing AS passing,
+  mp.dribbling AS dribbling`;
+
+/** Maps a participant row to the app shape, keeping the stats null when empty. */
+function toParticipantUser(row: ParticipantRow): ParticipantUser {
+  const stats: PlayerStats = {
+    offensivePositioning: row.offensive_positioning,
+    shooting: row.shooting,
+    dueling: row.dueling,
+    defensivePositioning: row.defensive_positioning,
+    passing: row.passing,
+    dribbling: row.dribbling,
+  };
+  return {
+    userId: row.userId,
+    username: row.username,
+    team: row.team as MatchTeam,
+    score: row.score,
+    stats: statsAreEmpty(stats) ? null : stats,
+  };
 }
 
 /** Whether the team sizes match the modality (2v3 accepts both orientations). */
@@ -278,7 +377,7 @@ export async function getMatch(
 
   const { results } = await db
     .prepare(
-      'SELECT mp.user_id AS userId, u.username AS username, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id = ?1 ORDER BY mp.user_id',
+      `SELECT ${PARTICIPANT_COLUMNS} FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id = ?1 ORDER BY mp.user_id`,
     )
     .bind(id)
     .all<ParticipantRow>();
@@ -286,12 +385,7 @@ export async function getMatch(
   const teamA: ParticipantUser[] = [];
   const teamB: ParticipantUser[] = [];
   for (const participant of results) {
-    const user: ParticipantUser = {
-      userId: participant.userId,
-      username: participant.username,
-      team: participant.team as MatchTeam,
-      score: participant.score,
-    };
+    const user = toParticipantUser(participant);
     if (participant.team === 'a') {
       teamA.push(user);
     } else {
@@ -332,7 +426,7 @@ export async function listMatches(
   const placeholders = rows.map(() => '?').join(', ');
   const { results: participants } = await db
     .prepare(
-      `SELECT mp.match_id AS matchId, mp.user_id AS userId, u.username AS username, mp.team AS team, mp.score AS score FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id IN (${placeholders}) ORDER BY mp.user_id`,
+      `SELECT mp.match_id AS matchId, ${PARTICIPANT_COLUMNS} FROM match_participants mp JOIN users u ON u.id = mp.user_id WHERE mp.match_id IN (${placeholders}) ORDER BY mp.user_id`,
     )
     .bind(...rows.map((row) => row.id))
     .all<ParticipantWithDrawRow>();
@@ -340,12 +434,7 @@ export async function listMatches(
   const participantsByMatch = new Map<number, ParticipantUser[]>();
   for (const participant of participants) {
     const list = participantsByMatch.get(participant.matchId) ?? [];
-    list.push({
-      userId: participant.userId,
-      username: participant.username,
-      team: participant.team as MatchTeam,
-      score: participant.score,
-    });
+    list.push(toParticipantUser(participant));
     participantsByMatch.set(participant.matchId, list);
   }
 
@@ -365,4 +454,129 @@ export async function listMatches(
       vsOnline: row.vs_online === 1,
     };
   });
+}
+
+/** One player's stats to store, as sent by the OCR API or the manual form. */
+export interface ParticipantStatsInput {
+  userId: number;
+  stats: PlayerStats;
+  /** Optional total points; stored in match_participants.score. */
+  score?: number | null;
+}
+
+/** The outcome of a stats update: what was written and what was skipped. */
+export interface UpdateStatsResult {
+  updated: number[];
+  skipped: number[];
+}
+
+/**
+ * Stores the detailed stats of the given participants of a match.
+ *
+ * Only the stats columns are touched: the match score, the penalties and the
+ * date are never modified. The update is a merge: a stat that arrives as null
+ * keeps the value already stored, so a partial form does not wipe the rest.
+ * The total points follow the same rule.
+ *
+ * Participants that are not part of the match are rejected: a stats update
+ * must never create a participant row.
+ */
+export async function updateParticipantStats(
+  db: D1Database,
+  matchId: number,
+  inputs: ParticipantStatsInput[],
+): Promise<UpdateStatsResult> {
+  if (inputs.length === 0) {
+    return { updated: [], skipped: [] };
+  }
+
+  const participantRows = await db
+    .prepare(
+      `SELECT user_id AS userId, score,
+              offensive_positioning AS offensivePositioning,
+              shooting AS shooting,
+              dueling AS dueling,
+              defensive_positioning AS defensivePositioning,
+              passing AS passing,
+              dribbling AS dribbling
+         FROM match_participants WHERE match_id = ?1`,
+    )
+    .bind(matchId)
+    .all<{
+      userId: number;
+      score: number | null;
+      offensivePositioning: number | null;
+      shooting: number | null;
+      dueling: number | null;
+      defensivePositioning: number | null;
+      passing: number | null;
+      dribbling: number | null;
+    }>();
+  const participants = new Map(
+    participantRows.results.map((row) => [row.userId, row]),
+  );
+
+  const updated: number[] = [];
+  const skipped: number[] = [];
+  const statements: D1PreparedStatement[] = [];
+
+  for (const input of inputs) {
+    const current = participants.get(input.userId);
+    if (current === undefined) {
+      // Not a participant of this match: never insert one implicitly.
+      skipped.push(input.userId);
+      continue;
+    }
+
+    // Merge: a null in the incoming stats keeps the stored value.
+    const merged: PlayerStats = {
+      offensivePositioning:
+        input.stats.offensivePositioning ?? current.offensivePositioning,
+      shooting: input.stats.shooting ?? current.shooting,
+      dueling: input.stats.dueling ?? current.dueling,
+      defensivePositioning:
+        input.stats.defensivePositioning ?? current.defensivePositioning,
+      passing: input.stats.passing ?? current.passing,
+      dribbling: input.stats.dribbling ?? current.dribbling,
+    };
+    const score = input.score ?? current.score;
+
+    if (statsAreEmpty(merged) && score === null) {
+      skipped.push(input.userId);
+      continue;
+    }
+
+    statements.push(
+      db
+        .prepare(
+          `UPDATE match_participants SET
+             offensive_positioning = ?2,
+             shooting = ?3,
+             dueling = ?4,
+             defensive_positioning = ?5,
+             passing = ?6,
+             dribbling = ?7,
+             score = ?8
+           WHERE match_id = ?1 AND user_id = ?9`,
+        )
+        .bind(
+          matchId,
+          merged.offensivePositioning,
+          merged.shooting,
+          merged.dueling,
+          merged.defensivePositioning,
+          merged.passing,
+          merged.dribbling,
+          score,
+          input.userId,
+        ),
+    );
+    updated.push(input.userId);
+  }
+
+  if (statements.length > 0) {
+    await db.batch(statements);
+  }
+
+  return { updated, skipped };
 }

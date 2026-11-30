@@ -64,6 +64,29 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
 - **Desde la app**: un admin también puede dar de alta, renombrar y dar de baja usuarios en `/users`.
 - **Autogestión**: cada jugador cambia su nombre de usuario del juego en `/perfil`.
 
+## Estadísticas por jugador
+
+Cada participante puede tener las seis estadísticas de la pantalla **Team
+Evaluation** de eFootball (colocación ofensiva, tiros, duelo, colocación
+defensiva, pases y drible) además de sus puntos totales.
+
+- **Manual**: en la página del partido, el admin o el creador del partido
+  rellena los números de cada jugador.
+- **Desde una captura**: el mismo formulario sube una captura de pantalla y
+  la API OCR (en `apps/ocr-api`, desplegada en Cloud Run) extrae los valores.
+  Los jugadores se emparejan por **username**, nunca por la posición de la
+  columna: en la captura la columna propia puede ir en medio.
+
+La actualización sólo toca las estadísticas: nunca modifica el resultado, los
+penales ni la fecha del partido. Un valor que llegue vacío conserva el que ya
+estaba guardado.
+
+La API OCR recibe el listado de participantes del partido como _roster_, para
+que ajuste las lecturas a la grafía exacta con la que está registrado cada
+jugador (el modelo confunde `0`/`O` e `l`/`I`).
+
+Ver `docs/ocr-integration.md` en la raíz del repositorio.
+
 ## Estructura
 
 ```
@@ -72,6 +95,8 @@ src/
   types.ts           # Bindings de Workers y tipos de la app
   components/atoms/  # Componentes base de UI
   views/             # Vistas SSR
+  db/matches.ts      # Partidos, participantes y estadísticas
+  lib/ocr.ts         # Cliente de la API de OCR
 migrations/          # Migraciones D1
 test/                # Tests con vitest-pool-workers
 ```

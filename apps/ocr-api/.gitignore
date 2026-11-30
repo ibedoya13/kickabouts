@@ -5,3 +5,7 @@ __pycache__/
 output/
 .pytest_cache/
 .ruff_cache/
+
+# Capturas reales de eFootball: pesadas y con gamertags. No se versionan.
+samples/*
+!samples/README.md

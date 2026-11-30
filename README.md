@@ -49,5 +49,7 @@ Los comandos de cada app también funcionan desde su carpeta (`cd apps/web && np
 
 ## Documentación
 
+- `docs/ocr-integration.md` — diseño para registrar estadísticas por jugador
+  desde la API OCR (emparejamiento por username, migración de esquema, idempotencia).
 - `apps/web/docs/` — despliegue en Cloudflare, setup de OAuth.
 - `apps/ocr-api/docs/` — despliegue en Cloud Run, benchmark de tiers del modelo.

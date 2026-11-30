@@ -2,3 +2,10 @@
 # Client ID/Secret de tu OAuth Client en GCP — ver docs/oauth-setup.md
 GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-client-secret
+
+# API de OCR (FastAPI en apps/ocr-api). En local, levanta la API con
+#   npm run ocr:dev   (desde la raíz del monorepo)
+# y deja el Worker apuntando a http://127.0.0.1:8000
+OCR_API_URL=http://127.0.0.1:8000
+# Secreto compartido con la API (cabecera X-API-Key). Vacío = la API no valida.
+OCR_API_KEY=

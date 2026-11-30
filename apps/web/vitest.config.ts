@@ -22,6 +22,10 @@ export default defineConfig({
             GOOGLE_CLIENT_SECRET: 'test-client-secret',
             // Canonical origin: /login asserts the redirect_uri against it.
             APP_ORIGIN: 'https://kickabouts.amarrete.com',
+            // The OCR API is faked in the tests by stubbing global fetch, so
+            // it only needs a recognizable URL.
+            OCR_API_URL: 'http://ocr-api.test',
+            OCR_API_KEY: '',
           },
         },
       };

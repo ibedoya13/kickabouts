@@ -1,10 +1,11 @@
 """HTTP endpoints."""
 
 import io
+import json
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from PIL import Image
 
 from app.config import get_settings
@@ -86,6 +87,24 @@ async def _read_image(file: UploadFile) -> tuple[Path, str]:
     return Path(tmp.name), filename
 
 
+def _read_roster(raw: str | None) -> list[str] | None:
+    """Parses the optional 'roster' field: a JSON list of usernames.
+
+    The roster is the caller's list of registered players. When present, the
+    OCR readings are snapped to those exact spellings, so the caller can
+    match the result against its own users without guessing.
+    """
+    if raw is None or raw.strip() == "":
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(400, "The roster must be a JSON list of usernames.") from exc
+    if not isinstance(parsed, list) or not all(isinstance(item, str) for item in parsed):
+        raise HTTPException(400, "The roster must be a JSON list of usernames.")
+    return parsed
+
+
 @router.post("/api/v1/ocr", response_model=OCRResponse, tags=["ocr"], dependencies=[Depends(require_api_key)])
 async def ocr(file: UploadFile) -> OCRResponse:
     """Run PP-OCRv6 on an uploaded screenshot: text lines, scores and boxes."""
@@ -97,11 +116,20 @@ async def ocr(file: UploadFile) -> OCRResponse:
 
 
 @router.post("/api/v1/extract", response_model=ExtractResponse, tags=["ocr"], dependencies=[Depends(require_api_key)])
-async def extract(file: UploadFile) -> ExtractResponse:
-    """OCR + per-player results (username, platform, total points, six stats)."""
+async def extract(
+    file: UploadFile,
+    roster: str | None = Form(default=None),
+) -> ExtractResponse:
+    """OCR + per-player results (username, platform, total points, six stats).
+
+    The optional 'roster' form field carries a JSON list of usernames: the
+    OCR readings are snapped to those spellings.
+    """
     path, filename = await _read_image(file)
     try:
         result = ocr_engine.run_ocr(path, filename)
     finally:
         path.unlink(missing_ok=True)
-    return ExtractResponse(ocr=result, players=parse_players(result))
+    return ExtractResponse(
+        ocr=result, players=parse_players(result, _read_roster(roster))
+    )

@@ -64,10 +64,17 @@ despliega. Detalle de región, memoria, concurrencia e IAM: `docs/cloud-run.md`.
 | POST   | `/api/v1/ocr`     | OCR crudo (multipart `file`): líneas, confianza, polígonos           |
 | POST   | `/api/v1/extract` | OCR + lista de jugadores con username, puntos totales y 6 estadísticas |
 
+`/api/v1/extract` acepta un campo de formulario opcional `roster` con un
+JSON de usernames (ej. `["Amarrete","crak_kio"]`). Con roster, las lecturas
+del OCR se ajustan a esa grafía exacta: el modelo confunde `0`/`O` e `l`/`I`,
+y el roster es la fuente de verdad. Sin roster se usan `OCR_KNOWN_USERNAMES` y
+`OCR_TEAM_ALIASES` del entorno.
+
 Ejemplo:
 
 ```bash
 curl -F "file=@samples/eFootball™-2026_07_17-03-20-15.png" \
+  -F 'roster=["Amarrete","crak_kio"]' \
   http://127.0.0.1:8000/api/v1/extract
 ```
 
@@ -100,11 +107,17 @@ Respuesta de `/api/v1/extract` (recortada):
 ```bash
 uv run pytest tests/ -q                  # regresión de extracción sobre volcados OCR guardados
 uv run python scripts/ocr_dump.py        # regenera output/ocr_raw/*.json (tier small)
+uv run python scripts/merge_expected.py  # cruza el golden con el extractor (falla si difieren)
 uv run python scripts/smoke_test.py      # end-to-end con imagen sintética (API corriendo)
 ```
 
-`tests/expected_players.json` contiene los valores esperados de las 6
-capturas de `samples/`, leídos independientemente de las imágenes.
+`tests/expected_players.json` contiene los valores esperados de las 14
+capturas de `samples/`, leídos **a mano de las capturas** (no del OCR);
+`merge_expected.py` los verifica contra lo que produce el extractor.
+
+Cobertura actual: 14 capturas, 35 columnas de jugador, en interfaz inglesa y
+española, con 2 y 3 columnas por pantalla. Los nombres de archivo de las
+capturas están en `samples/README.md`.
 
 ## Configuración (variables `OCR_*` o `.env`)
 
@@ -149,11 +162,13 @@ scripts/
   deploy_cloud_run.sh   # Build + deploy a Cloud Run
   smoke_test.py         # Prueba end-to-end con imagen sintética
   ocr_dump.py           # Volcado OCR crudo de samples/ para depurar reglas
+  merge_expected.py     # Cruza el golden de tests/ con lo que produce el extractor
   benchmark_tiers.py    # Benchmark tiny/small/medium + reporte
 tests/                  # Regresión de extracción + valores esperados
+  test_api.py           # Validación de entradas, auth y límites del endpoint
 docs/BENCHMARK.md       # Resultados del benchmark de tiers
 docs/cloud-run.md       # Despliegue en Cloud Run
-samples/                # Capturas reales de Team Evaluation (no incluidas en el paquete)
+samples/                # Capturas reales de Team Evaluation (no versionadas)
 ```
 
 ## Nota sobre este paquete

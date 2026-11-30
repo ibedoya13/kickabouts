@@ -281,9 +281,44 @@ def _canonical_username(name: str | None, known: list[str]) -> str | None:
     return name  # unknown user: keep the raw OCR reading
 
 
-def parse_players(ocr: OCRResponse) -> list[PlayerResult]:
-    """Extract one PlayerResult per column, ordered left to right."""
+def _resolve_roster(
+    roster: list[str] | None,
+) -> tuple[list[str], dict[str, str]]:
+    """Resolve the usernames to snap to and the team-name aliases.
+
+    When the caller sends a roster (the app sends the registered players of
+    the match), it is the single source of truth: the OCR readings are snapped
+    to those exact spellings, so the caller can match the result against its
+    own users without guessing.
+
+    Without a roster the configured lists are used, as before.
+    """
     settings = get_settings()
+    known = roster if roster else settings.known_usernames
+
+    # Alias resolution: a team name shown instead of the gamertag must map to
+    # a roster username. The team name wins when it is itself a roster entry
+    # (the caller registers players by that name); otherwise the configured
+    # alias target is used, when it is in the roster.
+    known_by_lower = {name.lower(): name for name in known}
+    aliases: dict[str, str] = {}
+    for team, user in settings.team_aliases.items():
+        if team.lower() in known_by_lower:
+            aliases[team] = known_by_lower[team.lower()]
+        elif user.lower() in known_by_lower:
+            aliases[team] = known_by_lower[user.lower()]
+    return known, aliases
+
+
+def parse_players(
+    ocr: OCRResponse, roster: list[str] | None = None
+) -> list[PlayerResult]:
+    """Extract one PlayerResult per column, ordered left to right.
+
+    The roster, when given, is the list of usernames the readings are snapped
+    to (see _resolve_roster).
+    """
+    known, aliases = _resolve_roster(roster)
     boxes = [Box.from_line(line) for line in ocr.lines if line.bbox]
     numbers = [b for b in boxes if _is_number(b) and b.line.score >= _MIN_SCORE]
 
@@ -295,10 +330,10 @@ def parse_players(ocr: OCRResponse) -> list[PlayerResult]:
     for i, col in enumerate(columns):
         # Profile sits above the stat rows (and above the total-points label).
         top_limit = min(b.y_min for b in col.labels.values())
-        username, platform, team_name = _profile(col, boxes, top_limit, settings.team_aliases)
+        username, platform, team_name = _profile(col, boxes, top_limit, aliases)
         players.append(
             PlayerResult(
-                username=_canonical_username(username, settings.known_usernames),
+                username=_canonical_username(username, known),
                 platform=platform,
                 team_name=team_name,
                 total_points=totals.get(i),
