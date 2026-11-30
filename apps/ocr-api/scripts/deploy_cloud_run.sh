@@ -7,7 +7,7 @@
 #
 # Environment (all optional):
 #   GCP_PROJECT      GCP project id (default: gcloud's configured project)
-#   GCP_REGION       Cloud Run / Artifact Registry region (default: us-east1)
+#   GCP_REGION       Cloud Run / Artifact Registry region (default: us-central1)
 #   OCR_SERVICE      Cloud Run service name (default: kickabouts-ocr)
 #   OCR_REPO         Artifact Registry docker repository (default: cloud-run)
 #   OCR_MODEL_TIER   PP-OCRv6 tier baked into the image (default: small)
@@ -22,10 +22,10 @@ if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "(unset)" ]; then
   exit 1
 fi
 
-REGION="${GCP_REGION:-us-east1}"
+REGION="${GCP_REGION:-us-central1}"
 SERVICE="${OCR_SERVICE:-kickabouts-ocr}"
 REPO="${OCR_REPO:-cloud-run}"
-TIER="${OCR_MODEL_TIER:-small}"
+TIER="${OCR_MODEL_TIER:-tiny}"
 PUBLIC=0
 
 for arg in "$@"; do
@@ -63,17 +63,49 @@ fi
 ENV_VARS="OCR_MODEL_TIER=${TIER},OCR_WARMUP_ON_STARTUP=true,OCR_MAX_UPLOAD_MB=15"
 # Public services do not advertise /docs and /openapi.json.
 [ "$PUBLIC" = "1" ] && ENV_VARS="${ENV_VARS},OCR_ENABLE_DOCS=false"
-[ -n "${OCR_API_KEY:-}" ] && ENV_VARS="${ENV_VARS},OCR_API_KEY=${OCR_API_KEY}"
 [ -n "${OCR_KNOWN_USERNAMES:-}" ] && ENV_VARS="${ENV_VARS},OCR_KNOWN_USERNAMES=${OCR_KNOWN_USERNAMES}"
 [ -n "${OCR_TEAM_ALIASES:-}" ] && ENV_VARS="${ENV_VARS},OCR_TEAM_ALIASES=${OCR_TEAM_ALIASES}"
-
 
 echo "Proyecto: $PROJECT_ID | región: $REGION | servicio: $SERVICE | tier: $TIER"
 echo "Imagen:   $IMAGE"
 
+# The APIs must be on before the secret is created or the repository inspected.
 gcloud services enable \
   run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
+  secretmanager.googleapis.com \
   --project "$PROJECT_ID" --quiet
+
+# The shared secret goes to Secret Manager, not to plain env vars: anyone with
+# run.services.get on the project can read the env of a service.
+# (A plain string, not an array: bash 3.2 on macOS expands an empty array to
+# an unbound variable under `set -u`.)
+SECRET_FLAG=""
+if [ -n "${OCR_API_KEY:-}" ]; then
+  if ! gcloud secrets describe ocr-api-key --project="$PROJECT_ID" >/dev/null 2>&1; then
+    printf '%s' "$OCR_API_KEY" | gcloud secrets create ocr-api-key \
+      --replication-policy=automatic --data-file=- --project="$PROJECT_ID" \
+      --quiet >/dev/null
+  else
+    printf '%s' "$OCR_API_KEY" | gcloud secrets versions add ocr-api-key \
+      --data-file=- --project="$PROJECT_ID" --quiet >/dev/null
+  fi
+
+  # The runtime service account of the service must be able to read the secret.
+  RUNTIME_SA="$(gcloud run services describe "$SERVICE" \
+    --region="$REGION" --project="$PROJECT_ID" \
+    --format='value(spec.template.spec.serviceAccount)' 2>/dev/null || true)"
+  if [ -z "$RUNTIME_SA" ]; then
+    # The default Cloud Run compute service account of the project.
+    RUNTIME_SA="$(gcloud projects describe "$PROJECT_ID" \
+      --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
+  fi
+  gcloud secrets add-iam-policy-binding ocr-api-key \
+    --member="serviceAccount:${RUNTIME_SA}" \
+    --role="roles/secretmanager.secretAccessor" \
+    --project="$PROJECT_ID" --quiet >/dev/null 2>&1 || true
+
+  SECRET_FLAG="--set-secrets OCR_API_KEY=ocr-api-key:latest"
+fi
 
 if ! gcloud artifacts repositories describe "$REPO" \
   --location "$REGION" --project "$PROJECT_ID" >/dev/null 2>&1; then
@@ -100,12 +132,13 @@ gcloud run deploy "$SERVICE" \
   --port 8080 \
   --memory 2Gi \
   --cpu 2 \
-  --concurrency 2 \
+  --concurrency 1 \
   --timeout 120 \
   --min-instances 0 \
   --max-instances 3 \
   --cpu-boost \
   --set-env-vars "$ENV_VARS" \
+  $SECRET_FLAG \
   "$AUTH_FLAG" \
   --quiet
 

@@ -21,6 +21,7 @@ export const matchStyles = `
   .score-a { color: var(--kb-sport-blue); }
   .score-b { color: var(--kb-competition-red); }
   .match-penalties { text-align: center; color: var(--kb-energetic-yellow); font-size: 0.85rem; margin-top: 0.5rem; }
+  .match-detail-link { display: inline-block; margin-top: 0.75rem; font-size: 0.85rem; }
   .created-by { color: var(--kb-fg-muted); margin-bottom: 0.5rem; }
 `;
 
@@ -49,13 +50,18 @@ function formatParticipant(player: ParticipantUser): string {
 
 interface MatchScoreboardProps {
   match: MatchDetail;
+  /**
+   * When set, a "Ver detalle" link points to the match page. The list passes
+   * it; the detail page itself does not (it would link to itself).
+   */
+  detailHref?: string;
 }
 
 /**
  * Scoreboard card for one match: modality, date, both teams grouped by side,
  * the score in palette colors and the penalty shootout when present.
  */
-export function MatchScoreboard({ match }: MatchScoreboardProps) {
+export function MatchScoreboard({ match, detailHref }: MatchScoreboardProps) {
   const hasPenalties =
     match.penaltiesTeamA !== null && match.penaltiesTeamB !== null;
   return (
@@ -90,6 +96,11 @@ export function MatchScoreboard({ match }: MatchScoreboardProps) {
         <p class="match-penalties">
           ({match.penaltiesTeamA} - {match.penaltiesTeamB} pen)
         </p>
+      ) : null}
+      {detailHref ? (
+        <a class="match-detail-link" href={detailHref}>
+          Ver detalle
+        </a>
       ) : null}
     </article>
   );

@@ -4,7 +4,24 @@ Diseño e implementación del uso de la API OCR para registrar las
 **estadísticas por jugador** de los partidos (modos coop contra rivales en
 línea), sin tocar el resultado del partido.
 
-Estado: implementado y verificado en local (flujo e2e con captura real).
+Estado: implementado y verificado en local y en producción (flujo e2e con
+captura real contra el Worker y la API desplegados).
+
+## Despliegue en producción
+
+| Pieza              | Dónde                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| Worker             | `https://kickabouts.amarrete.com` (Cloudflare Workers)                                 |
+| API OCR            | `https://kickabouts-ocr-akeen4rlgq-uc.a.run.app` (Cloud Run, `amarrete`/`us-central1`) |
+| Secreto compartido | Secret Manager `ocr-api-key` ↔ secreto `OCR_API_KEY` del Worker                        |
+
+El Worker apunta a la URL en `vars.OCR_API_URL` (`apps/web/wrangler.jsonc`) y
+manda la clave como `X-API-Key`. El servicio es público pero exige esa clave en
+`/api/v1/*`; `/health` queda abierto.
+
+Latencia real en Cloud Run (tier `tiny`, 2 vCPU): **~10-12 s por captura**. El
+Worker corta a los 120 s. Un cold start (escala a cero) suma la carga del
+modelo.
 
 ## Qué devuelve la API
 
@@ -124,13 +141,30 @@ Pendiente de decidir: cómo se marca en la UI qué captura es de qué equipo, y
 si las estadísticas de un equipo se guardan al subir la captura del otro o sólo
 al recibir ambas.
 
-## Pendientes de seguridad ya revisados
+## Seguridad
 
-- La API en Cloud Run debería ir **privada (IAM)**; el Worker la llama con un
-  ID token de servicio, no con `OCR_API_KEY` en el código.
-- `OCR_API_KEY` sirve para el modo público, no para la integración
-  servidor-a-servidor.
-- `OCR_KNOWN_USERNAMES` / `OCR_TEAM_ALIASES` deben salir de variables del
-  servicio; no estar hardcodeados.
+Resuelto:
+
+- La clave compartida vive en **Secret Manager** (`ocr-api-key`) y el Worker la
+  guarda como secreto (`wrangler secret put OCR_API_KEY`): no hay credenciales
+  en el repositorio ni en las variables de entorno del servicio.
+- `OCR_ENABLE_DOCS=false` en el servicio desplegado: no expone `/docs` ni
+  `/openapi.json`.
+- Límite de subida (`OCR_MAX_UPLOAD_MB=15`) y de píxeles
+  (`OCR_MAX_IMAGE_PIXELS`), que corta un PNG de 144 Mpx con 413.
+- `/api/v1/*` exige `X-API-Key` (comparación con `hmac.compare_digest`).
+
+Pendiente:
+
+- **Rate limiting**: no hay límite por IP ni por clave. Si la clave se filtra,
+  cualquiera puede quemar CPU (máx. 3 instancias × 4 vCPU como tope de daño).
+- **Servicio privado por IAM**: hoy es público con clave. Ir a
+  `--no-allow-unauthenticated` exige que el Worker firme un ID token de Google,
+  lo que pide una clave de cuenta de servicio en Cloudflare.
+- `OCR_KNOWN_USERNAMES` / `OCR_TEAM_ALIASES` no están definidos en el servicio
+  desplegado: el Worker siempre manda el roster, así que no hacen falta.
+- Gamertags de terceros en `tests/expected_players.json`, `README.md` y
+  `docs/BENCHMARK.md`: el repositorio es público.
+- Imagen base `python:3.12-slim` sin pin por digest.
 - Los usuarios con datos personales (correos, gamertags) están en D1, no en
   el repositorio.

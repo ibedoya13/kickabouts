@@ -168,9 +168,12 @@ describe('GET /matches/:id', () => {
     expect(body).toContain('Estadísticas por jugador');
     expect(body).toContain('Colocación ofensiva');
     expect(body).toContain('Drible');
-    // The creator can edit.
+    // The creator can edit, and each form posts to its own route: without an
+    // explicit action the browser posts to /matches/:id and gets a 404.
     expect(body).toContain('Guardar estadísticas');
     expect(body).toContain('Extraer estadísticas');
+    expect(body).toContain(`action="/matches/${matchId}/stats"`);
+    expect(body).toContain(`action="/matches/${matchId}/stats/extract"`);
   });
 
   it('hides the edit forms from a player that is not the creator', async () => {

@@ -86,12 +86,14 @@ function StatsTable({ participants }: { participants: ParticipantUser[] }) {
  * Manual form: one field per stat and participant, plus the total points.
  */
 function ManualStatsForm({
+  matchId,
   participants,
 }: {
+  matchId: number;
   participants: ParticipantUser[];
 }) {
   return (
-    <form class="stats-form" method="post">
+    <form class="stats-form" method="post" action={`/matches/${matchId}/stats`}>
       {participants.map((participant) => (
         <fieldset key={participant.userId}>
           <legend>{participant.username}</legend>
@@ -127,9 +129,14 @@ function ManualStatsForm({
 }
 
 /** OCR form: uploads a screenshot of the Team Evaluation screen. */
-function ExtractStatsForm() {
+function ExtractStatsForm({ matchId }: { matchId: number }) {
   return (
-    <form class="stats-form" method="post" enctype="multipart/form-data">
+    <form
+      class="stats-form"
+      method="post"
+      action={`/matches/${matchId}/stats/extract`}
+      enctype="multipart/form-data"
+    >
       <fieldset>
         <legend>Extraer desde una captura</legend>
         <p>
@@ -198,8 +205,11 @@ export function MatchDetailView({
             ) : null}
             {canEdit ? (
               <>
-                <ManualStatsForm participants={participants} />
-                <ExtractStatsForm />
+                <ManualStatsForm
+                  matchId={match.id}
+                  participants={participants}
+                />
+                <ExtractStatsForm matchId={match.id} />
               </>
             ) : null}
           </>

@@ -154,6 +154,24 @@ describe('GET /matches', () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('Todavía no hay partidos registrados');
   });
+
+  it('links each match card to its detail page', async () => {
+    const player3 = await seedPlayer('p3@test.dev', 'PlayerThree');
+    const player4 = await seedPlayer('p4@test.dev', 'PlayerFour');
+    const res = await postMatchForm(
+      twoVsTwoFields([creator.id, teammate.id], [player3, player4]),
+      await cookieFor(creator),
+    );
+    const matchId = Number(res.headers.get('location')?.split('/')[2]);
+
+    const list = await SELF.fetch('https://example.com/matches', {
+      headers: { cookie: await cookieFor(creator) },
+    });
+    expect(list.status).toBe(200);
+    const body = await list.text();
+    expect(body).toContain('Ver detalle');
+    expect(body).toContain(`href="/matches/${matchId}"`);
+  });
 });
 
 describe('POST /matches', () => {

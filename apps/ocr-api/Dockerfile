@@ -36,7 +36,7 @@ COPY app ./app
 
 # Bake the OCR models into the image so a cold start does not download them.
 # Keep this tier in sync with the OCR_MODEL_TIER set on the Cloud Run service.
-ARG OCR_MODEL_TIER=small
+ARG OCR_MODEL_TIER=tiny
 ENV OCR_MODEL_TIER=${OCR_MODEL_TIER} \
     HOME=/home/appuser
 

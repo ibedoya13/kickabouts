@@ -34,6 +34,13 @@ export interface OcrExtractResponse {
   players: OcrPlayer[];
 }
 
+/**
+ * Deadline for one extraction request. The model runs on CPU inside Cloud Run:
+ * a warm capture takes ~25 s, a cold start adds the engine load on top. The
+ * value matches the service's own request timeout.
+ */
+const OCR_REQUEST_TIMEOUT_MS = 120_000;
+
 /** Configuration for the OCR API client. */
 export interface OcrApiConfig {
   /** Base URL of the OCR API, e.g. http://127.0.0.1:8000 in local dev. */
@@ -83,7 +90,15 @@ export async function extractPlayers(
 
   let response: Response;
   try {
-    response = await fetch(url, { method: 'POST', headers, body: form });
+    response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: form,
+      // Cloud Run runs the model on CPU: a capture takes ~25 s warm and longer
+      // on a cold start. Without a deadline a stalled request would hang the
+      // form forever; 120 s matches the service's own request timeout.
+      signal: AbortSignal.timeout(OCR_REQUEST_TIMEOUT_MS),
+    });
   } catch (error) {
     throw new OcrApiError(
       `No se pudo contactar la API de OCR: ${error instanceof Error ? error.message : String(error)}`,

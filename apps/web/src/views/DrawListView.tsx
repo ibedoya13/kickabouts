@@ -21,10 +21,11 @@ export function DrawListView({ draws, user }: DrawListViewProps) {
         .team-a-name { color: var(--kb-sport-blue); font-weight: 600; }
         .team-b-name { color: var(--kb-competition-red); font-weight: 600; }
         .draw-players { color: var(--kb-fg-muted); font-size: 0.9rem; line-height: 1.5; }
+        .list-actions { margin-bottom: 1.25rem; }
       `}</style>
       <div class="card">
         <h2>Historial de sorteos</h2>
-        <p>
+        <p class="list-actions">
           <a href="/draws/new">Sortear equipos</a>
         </p>
         {draws.length === 0 ? (

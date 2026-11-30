@@ -164,6 +164,7 @@ scripts/
   ocr_dump.py           # Volcado OCR crudo de samples/ para depurar reglas
   merge_expected.py     # Cruza el golden de tests/ con lo que produce el extractor
   benchmark_tiers.py    # Benchmark tiny/small/medium + reporte
+  validate_tier.py      # Valida un tier contra el golden, con y sin roster
 tests/                  # Regresión de extracción + valores esperados
   test_api.py           # Validación de entradas, auth y límites del endpoint
 docs/BENCHMARK.md       # Resultados del benchmark de tiers

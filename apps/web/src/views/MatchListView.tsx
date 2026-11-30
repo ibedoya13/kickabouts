@@ -15,9 +15,12 @@ export function MatchListView({ matches, user }: MatchListViewProps) {
   return (
     <Layout user={user}>
       <style nonce={nonce}>{matchStyles}</style>
+      <style nonce={nonce}>{`
+        .list-actions { margin-bottom: 1.25rem; }
+      `}</style>
       <div class="card">
         <h2>Historial de partidos</h2>
-        <p>
+        <p class="list-actions">
           <a href="/matches/new">Registrar nuevo partido</a>
           {' · '}
           <a href="/draws/new">Sortear equipos</a>
@@ -26,7 +29,11 @@ export function MatchListView({ matches, user }: MatchListViewProps) {
           <p>Todavía no hay partidos registrados. ¡Sumá el primero!</p>
         ) : (
           matches.map((match) => (
-            <MatchScoreboard key={match.id} match={match} />
+            <MatchScoreboard
+              key={match.id}
+              match={match}
+              detailHref={`/matches/${match.id}`}
+            />
           ))
         )}
       </div>

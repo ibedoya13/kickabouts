@@ -27,7 +27,7 @@
     "APP_ORIGIN": "https://kickabouts.amarrete.com",
     // Base URL of the screenshot OCR API (Cloud Run). Override it locally in
     // .dev.vars with http://127.0.0.1:8000.
-    "OCR_API_URL": "https://kickabouts-ocr-xxxx-uc.a.run.app"
+    "OCR_API_URL": "https://kickabouts-ocr-akeen4rlgq-uc.a.run.app"
   },
   "assets": {
     "directory": "./public",

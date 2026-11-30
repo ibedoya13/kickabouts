@@ -58,6 +58,26 @@
 
 ## Conclusiones
 
-- Extracción 100% exacta: **small**.
+- Extracción 100% exacta: **small** sin roster.
 - Todas las discrepancias son de username (confusión dígito `0` ↔ letra `O`); los campos numéricos (total + 6 stats) son correctos en los tres tiers.
-- Recomendación: **small** — el tier más rápido y liviano con extracción perfecta (3.15 s/captura, 1519.5 MB pico).
+
+## tiny + roster: 100% exacto
+
+El benchmark anterior medía cada tier **sin** roster. La app manda el roster (los
+usernames registrados) y la API ajusta las lecturas a esa grafía, que es
+justamente donde `tiny` fallaba. Validado con `scripts/validate_tier.py` sobre
+las 14 capturas de `samples/` contra `tests/expected_players.json`:
+
+```bash
+cd apps/ocr-api
+uv run python scripts/validate_tier.py --tier tiny   # 14/14 capturas, 350/350 campos
+```
+
+| Tier + roster | Capturas exactas | Campos | Latencia nativa |
+| ------------- | ---------------- | ------ | --------------- |
+| tiny | 14/14 | 350/350 (100%) | ~1.0 s |
+| small | 14/14 | 350/350 (100%) | ~3.2 s |
+
+Por eso el tier por defecto es **tiny** (`app/config.py`, `Dockerfile` y
+`deploy_cloud_run.sh`): cuesta ~3× menos CPU y ~500 MB menos de RAM por captura,
+y con el roster la precisión es la misma que `small`.
