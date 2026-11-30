@@ -1,6 +1,6 @@
 import { Layout } from '../components/Layout';
 import type { MatchDetail, ParticipantUser } from '../db/matches';
-import { STAT_FIELDS, STAT_LABELS } from '../db/matches';
+import { STAT_FIELDS, STAT_LABELS, STAT_SHORT_LABELS } from '../db/matches';
 import type { PlayerOption } from '../db/users';
 import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
@@ -18,10 +18,11 @@ interface MatchDetailViewProps {
 
 /** Styles for the stats table and the two update forms. */
 const statsStyles = `
+  .stats-table-wrap { overflow-x: auto; margin-bottom: 1rem; }
   .stats-table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; font-size: 0.85rem; }
-  .stats-table th, .stats-table td { border-bottom: 1px solid var(--kb-border); padding: 0.35rem 0.5rem; text-align: right; }
+  .stats-table th, .stats-table td { border-bottom: 1px solid var(--kb-border); padding: 0.35rem 0.5rem; text-align: right; white-space: nowrap; }
   .stats-table th:first-child, .stats-table td:first-child { text-align: left; }
-  .stats-table thead th { color: var(--kb-fg-muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
+  .stats-table thead th { color: var(--kb-fg-muted); font-weight: 600; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.02em; }
   .stats-table td.missing { color: var(--kb-fg-muted); }
   .stats-missing-note { color: var(--kb-energetic-yellow); margin-bottom: 0.75rem; }
   .stats-form fieldset { border: 1px solid var(--kb-border); border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }
@@ -31,9 +32,28 @@ const statsStyles = `
   .stats-grid input { background: var(--kb-dark-background); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.4rem; }
   .submit-button { background: var(--kb-field-green); color: var(--kb-dark-background); border: none; border-radius: 4px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 600; }
   .submit-button.secondary { background: transparent; color: var(--kb-field-green); border: 1px solid var(--kb-field-green); }
+  .submit-button:hover { opacity: 0.9; }
   .form-error { color: var(--kb-competitionRed, var(--kb-competition-red)); font-weight: 600; margin-bottom: 1rem; }
   .form-notice { color: var(--kb-field-green); font-weight: 600; margin-bottom: 1rem; }
+  /* The extraction form is a second block: it needs breathing room under the
+     manual form, whose last element is the save button. */
+  .stats-form--extract { margin-top: 1.5rem; }
   .file-input { display: block; margin-bottom: 0.75rem; color: var(--kb-fg-muted); font-size: 0.875rem; }
+  .file-label { display: block; margin-bottom: 0.35rem; font-size: 0.75rem; color: var(--kb-fg-muted); }
+  /* Style the native file picker button: by default it is the only light
+     element left in the dark theme. */
+  .file-input::file-selector-button {
+    background: transparent;
+    color: var(--kb-field-green);
+    border: 1px solid var(--kb-field-green);
+    border-radius: 4px;
+    padding: 0.5rem 1rem;
+    margin-right: 0.75rem;
+    cursor: pointer;
+    font-weight: 600;
+    font-family: inherit;
+  }
+  .file-input::file-selector-button:hover { background: rgba(16, 185, 129, 0.12); }
 `;
 
 /** Formats a stat value, or a dash when it is not recorded. */
@@ -54,31 +74,38 @@ function hasMissingStats(participant: ParticipantUser): boolean {
  */
 function StatsTable({ participants }: { participants: ParticipantUser[] }) {
   return (
-    <table class="stats-table">
-      <thead>
-        <tr>
-          <th>Jugador</th>
-          {STAT_FIELDS.map((field) => (
-            <th key={field}>{STAT_LABELS[field]}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {participants.map((participant) => (
-          <tr key={participant.userId}>
-            <td>{participant.username}</td>
-            {STAT_FIELDS.map((field) => {
-              const value = participant.stats?.[field] ?? null;
-              return (
-                <td key={field} class={value === null ? 'missing' : undefined}>
-                  {formatStat(value)}
-                </td>
-              );
-            })}
+    <div class="stats-table-wrap">
+      <table class="stats-table">
+        <thead>
+          <tr>
+            <th>Jugador</th>
+            {STAT_FIELDS.map((field) => (
+              <th key={field} title={STAT_LABELS[field]}>
+                {STAT_SHORT_LABELS[field]}
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {participants.map((participant) => (
+            <tr key={participant.userId}>
+              <td>{participant.username}</td>
+              {STAT_FIELDS.map((field) => {
+                const value = participant.stats?.[field] ?? null;
+                return (
+                  <td
+                    key={field}
+                    class={value === null ? 'missing' : undefined}
+                  >
+                    {formatStat(value)}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -132,7 +159,7 @@ function ManualStatsForm({
 function ExtractStatsForm({ matchId }: { matchId: number }) {
   return (
     <form
-      class="stats-form"
+      class="stats-form stats-form--extract"
       method="post"
       action={`/matches/${matchId}/stats/extract`}
       enctype="multipart/form-data"
@@ -143,8 +170,12 @@ function ExtractStatsForm({ matchId }: { matchId: number }) {
           Subí la captura de la pantalla de evaluación del equipo. Los jugadores
           se reconocen por su nombre de usuario.
         </p>
+        <label class="file-label" for="stats-file">
+          Captura
+        </label>
         <input
           class="file-input"
+          id="stats-file"
           type="file"
           name="file"
           accept="image/*"

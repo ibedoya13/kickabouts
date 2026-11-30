@@ -40,6 +40,21 @@ export const STAT_LABELS: Record<StatField, string> = {
   dribbling: 'Drible',
 };
 
+/**
+ * Compact labels for the stats table, where seven columns share the width.
+ *
+ * The full name stays available as the cell's title attribute, so the
+ * abbreviation never hides what the stat is.
+ */
+export const STAT_SHORT_LABELS: Record<StatField, string> = {
+  offensivePositioning: 'Col. ofensiva',
+  shooting: 'Tiros',
+  dueling: 'Duelo',
+  defensivePositioning: 'Col. defensiva',
+  passing: 'Pases',
+  dribbling: 'Drible',
+};
+
 /** An empty stats object: every stat unknown. */
 export function emptyStats(): PlayerStats {
   return {
