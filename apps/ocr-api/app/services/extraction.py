@@ -205,10 +205,20 @@ def _team_alias(name: str, aliases: dict[str, str]) -> str | None:
     return None
 
 
+@dataclass
+class _Profile:
+    """Profile block of a player column: its name lines, top to bottom."""
+
+    username: str | None  # heuristic reading: the top name line
+    platform: str | None
+    team_name: str | None
+    lines: list[str]  # every name line, the platform label excluded
+
+
 def _profile(
     col: _Column, boxes: list[Box], top_limit: float, aliases: dict[str, str]
-) -> tuple[str | None, str | None, str | None]:
-    """Read (username, platform, team_name) from the profile block above the stats."""
+) -> _Profile:
+    """Read the profile block above the stats of a column."""
     profile = [
         b
         for b in boxes
@@ -222,7 +232,7 @@ def _profile(
     ]
     profile.sort(key=lambda b: b.y_min)
     if not profile:
-        return None, None, None
+        return _Profile(None, None, None, [])
 
     # Group into visual rows: OCR may emit icon fragments (e.g. a gamepad
     # read as "A") on the same row as the real label. Keep the best-scored
@@ -238,16 +248,18 @@ def _profile(
     first = texts[0]
     second = texts[1] if len(texts) > 1 else None
     if _norm(first) in PLATFORM_LABELS:
-        if second is None:
-            return None, first, None
+        names = texts[1:]
+        if not names:
+            return _Profile(None, first, None, [])
         # The line under the platform is the username, except when the game
         # hides the gamertag and shows a known team name instead.
-        alias = _team_alias(second, aliases)
+        alias = _team_alias(names[0], aliases)
         if alias:
-            return alias, first, second
-        return second, first, None
-    # No platform text (icon only, e.g. own Xbox view): username on top, team below.
-    return first, None, second
+            return _Profile(alias, first, names[0], names)
+        return _Profile(names[0], first, None, names)
+    # No platform text (icon only, e.g. own Xbox view): the top line is the
+    # platform account name, and the line below it the name the game uses.
+    return _Profile(first, None, second, texts)
 
 
 def _confusable_norm(text: str) -> str:
@@ -279,6 +291,23 @@ def _canonical_username(name: str | None, known: list[str]) -> str | None:
     if len(close) == 1:
         return close[0]
     return name  # unknown user: keep the raw OCR reading
+
+
+def _resolve_username(profile: _Profile, known: list[str]) -> str | None:
+    """Pick the registered player among the profile lines.
+
+    The capture shows names the app does not use: the platform account name
+    (an Xbox gamertag such as "ibedoya13") and, when the game hides the
+    gamertag, the team name. The registered usernames are the source of truth,
+    so the first profile line that is a participant of the match wins and the
+    rest is ignored; when no line matches, the heuristic reading is kept so the
+    caller can report the column as unmatched.
+    """
+    for text in profile.lines:
+        canonical = _canonical_username(text, known)
+        if canonical in known:
+            return canonical
+    return _canonical_username(profile.username, known)
 
 
 def _resolve_roster(
@@ -330,12 +359,12 @@ def parse_players(
     for i, col in enumerate(columns):
         # Profile sits above the stat rows (and above the total-points label).
         top_limit = min(b.y_min for b in col.labels.values())
-        username, platform, team_name = _profile(col, boxes, top_limit, aliases)
+        profile = _profile(col, boxes, top_limit, aliases)
         players.append(
             PlayerResult(
-                username=_canonical_username(username, known),
-                platform=platform,
-                team_name=team_name,
+                username=_resolve_username(profile, known),
+                platform=profile.platform,
+                team_name=profile.team_name,
                 total_points=totals.get(i),
                 stats=PlayerStats(**{key: col.values.get(key) for key in PlayerStats.model_fields}),
             )

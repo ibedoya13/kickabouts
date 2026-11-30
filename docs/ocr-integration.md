@@ -76,6 +76,18 @@ que el Worker puede emparejar sin adivinar.
 Sin roster, la API usa `OCR_KNOWN_USERNAMES` y `OCR_TEAM_ALIASES` del entorno
 (comportamiento original, útil para pruebas fuera de la app).
 
+### El roster identifica al jugador
+
+La captura muestra nombres que la app no usa: el nombre de la cuenta de
+plataforma (el gamertag de Xbox, `ibedoya13`) y, cuando el juego oculta el
+gamertag, el nombre del equipo. Los usernames registrados en `users.username`
+son la fuente de verdad, así que la API recorre las líneas del bloque de perfil
+de arriba abajo y se queda con la primera que sea un participante del partido;
+el resto se ignora. Si ninguna coincide, la columna conserva la lectura
+heurística y el Worker la reporta como no asignada **nombrando al jugador**
+(`Se ignoraron 1 columna que no corresponden a jugadores del partido (ibedoya13)`),
+para que el fallo se pueda diagnosticar desde la UI.
+
 ## Esquema
 
 `apps/web/migrations/0006_participant_stats.sql` añade seis columnas nullable

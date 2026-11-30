@@ -386,6 +386,8 @@ describe('POST /matches/:id/stats/extract', () => {
     expect(res.status).toBe(200);
     const body = await res.text();
     expect(body).toContain('Se ignoraron 1 columna');
+    // The notice names the column, so an unmatched player is diagnosable.
+    expect(body).toContain('(SomeOnlineRival)');
 
     const detail = await getMatch(testEnv.DB, matchId);
     expect(detail?.teamA.find((p) => p.userId === creator.id)?.score).toBe(783);

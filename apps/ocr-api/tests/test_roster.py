@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.schemas import OCRResponse
+from app.schemas import OCRLine, OCRResponse
 from app.services.extraction import parse_players
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -13,6 +13,68 @@ RAW_DIR = ROOT / "output" / "ocr_raw"
 
 # A capture where the own column shows the team name instead of the gamertag.
 TEAM_NAME_STEM = "WhatsApp Image 2026-11-29 at 11.24.00 PM"
+
+STAT_ROWS = [
+    ("Offensive Positioning", 28),
+    ("Shooting", 30),
+    ("Dueling", 745),
+    ("Defensive Positioning", 224),
+    ("Passing", -48),
+    ("Dribbling", 55),
+]
+
+
+def _line(text: str, x: float, y: float, width: float = 170) -> OCRLine:
+    return OCRLine(
+        text=text,
+        score=0.99,
+        bbox=[[x, y], [x + width, y], [x + width, y + 30], [x, y + 30]],
+    )
+
+
+def _column(
+    lines: list[OCRLine], x_label: float, x_value: float, stats: list[tuple[str, int]]
+) -> None:
+    """Append one player column: six stat labels with their values on the right."""
+    for offset, (label, value) in enumerate(stats):
+        y = 500 + offset * 50
+        lines.append(_line(label, x_label, y))
+        lines.append(_line(str(value), x_value, y, width=60))
+
+
+def _capture_with_gamertag_and_team_name() -> OCRResponse:
+    """The own column shows the gamertag 'ibedoya13' and, below it, 'Amarrete'.
+
+    This is the case that broke the first real capture: the app registers the
+    player as 'Amarrete', so the gamertag alone matches nobody.
+    """
+    lines = [
+        _line("ibedoya13", 210, 300, width=110),
+        _line("Amarrete", 210, 360, width=100),
+        _line("Cross Network", 810, 300, width=150),
+        _line("GreenJOkerXD", 810, 360, width=150),
+    ]
+    _column(lines, 200, 420, STAT_ROWS)
+    _column(
+        lines,
+        800,
+        1020,
+        [
+            ("Offensive Positioning", 104),
+            ("Shooting", 27),
+            ("Dueling", 642),
+            ("Defensive Positioning", 269),
+            ("Passing", -25),
+            ("Dribbling", 62),
+        ],
+    )
+    return OCRResponse(
+        filename="synthetic.png",
+        model="synthetic",
+        lines=lines,
+        full_text="\n".join(line.text for line in lines),
+        elapsed_ms=0.0,
+    )
 
 
 def _load(stem: str) -> OCRResponse:
@@ -89,3 +151,36 @@ def test_unknown_columns_keep_the_raw_reading() -> None:
     ocr = _load(TEAM_NAME_STEM)
     players = parse_players(ocr, ["AlguienQueNoJuega"])
     assert players[1].username == "GreenJ0kerXD"
+
+
+def test_platform_account_name_is_ignored() -> None:
+    """The own column shows the Xbox gamertag over the eFootball name.
+
+    The app registers the player as 'Amarrete' (the name the game uses), so the
+    account name 'ibedoya13' must not decide the column.
+    """
+    ocr = _capture_with_gamertag_and_team_name()
+
+    players = parse_players(ocr, ["Amarrete", "GreenJOkerXD"])
+
+    assert players[0].username == "Amarrete"
+    assert players[0].stats.dueling == 745
+    assert players[1].username == "GreenJOkerXD"
+
+
+def test_a_registered_account_name_is_used_too() -> None:
+    """The roster decides: a participant registered by the account name matches."""
+    ocr = _capture_with_gamertag_and_team_name()
+
+    players = parse_players(ocr, ["ibedoya13", "Amarrete"])
+
+    assert players[0].username == "ibedoya13"
+
+
+def test_unknown_names_keep_the_raw_reading() -> None:
+    """No line of the profile is registered: the column stays as the OCR read it."""
+    ocr = _capture_with_gamertag_and_team_name()
+
+    players = parse_players(ocr, ["AlguienQueNoJuega", "GreenJOkerXD"])
+
+    assert players[0].username == "ibedoya13"

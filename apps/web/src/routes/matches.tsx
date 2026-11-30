@@ -479,10 +479,13 @@ matchesRoutes.post(
       }.`,
     ];
     if (unmatched.length > 0) {
+      const names = unmatched
+        .map((player) => player.username ?? player.team_name ?? 'desconocido')
+        .join(', ');
       parts.push(
         `Se ignoraron ${unmatched.length} columna${
           unmatched.length === 1 ? '' : 's'
-        } que no corresponden a jugadores del partido.`,
+        } que no corresponden a jugadores del partido (${names}).`,
       );
     }
     return renderMatchDetail(c, id, { notice: parts.join(' ') });
