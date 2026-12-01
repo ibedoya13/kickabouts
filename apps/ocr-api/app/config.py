@@ -11,10 +11,14 @@ class Settings(BaseSettings):
 
     model_tier: Literal["medium", "small", "tiny"] = "tiny"
     device: str = "cpu"
-    max_upload_mb: int = 15
+    # A Team Evaluation capture is ~600 KB; 8 MB leaves room for a lossless
+    # 4K screenshot while keeping the decoded image small.
+    max_upload_mb: int = 8
     # Reject images whose decoded size exceeds this many pixels: a 2 MB PNG can
     # decompress into hundreds of MB (or more) and take the process down.
-    max_image_pixels: int = 40_000_000
+    # 12 M px accepts a 3840x2160 capture and rejects anything larger, which is
+    # what keeps the container inside its 1 GiB limit.
+    max_image_pixels: int = 12_000_000
     # Shared secret required on /api/v1/*. Empty disables the check, which is
     # only acceptable while the Cloud Run service stays private (IAM) or bound
     # to localhost.

@@ -150,6 +150,12 @@ beforeAll(async () => {
 beforeEach(async () => {
   await testEnv.DB.prepare('DELETE FROM match_participants').run();
   await testEnv.DB.prepare('DELETE FROM matches').run();
+  // The extraction caps live in KV. Every test starts with a clean window so
+  // one test's counters never decide another's outcome.
+  const capKeys = await testEnv.SESSIONS.list({ prefix: 'ocr-' });
+  await Promise.all(
+    capKeys.keys.map((entry) => testEnv.SESSIONS.delete(entry.name)),
+  );
 });
 
 afterEach(() => {
@@ -442,7 +448,218 @@ describe('POST /matches/:id/stats/extract', () => {
     );
 
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('estado 500');
+    const body = await res.text();
+    expect(body).toContain('La API de OCR falló al procesar la captura');
+    // The API's own message and URL stay in the logs: the page must not leak
+    // where the service lives or what it answered.
+    expect(body).not.toContain('ocr-api.test');
+    expect(body).not.toContain('boom');
+  });
+
+  it('reports a rejected credential without echoing the service detail', async () => {
+    const matchId = await createMatchFixture();
+
+    stubOcrApi(() => new Response('invalid api key', { status: 401 }));
+
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      'shot.png',
+    );
+
+    const res = await SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract`,
+      {
+        method: 'POST',
+        headers: { cookie: await cookieFor(creator) },
+        body: form,
+        redirect: 'manual',
+      },
+    );
+
+    const body = await res.text();
+    expect(res.status).toBe(400);
+    expect(body).toContain('rechazó la credencial');
+    expect(body).not.toContain('invalid api key');
+  });
+
+  it('fails closed when a remote OCR API has no key configured', async () => {
+    const matchId = await createMatchFixture();
+    const called: string[] = [];
+    stubOcrApi((url) => {
+      called.push(url);
+      return ocrResponse([]);
+    });
+
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      'shot.png',
+    );
+
+    const res = await app.fetch(
+      new Request(`https://example.com/matches/${matchId}/stats/extract`, {
+        method: 'POST',
+        headers: { cookie: await cookieFor(creator) },
+        body: form,
+        redirect: 'manual',
+      }),
+      { ...testEnv, OCR_API_KEY: '' },
+    );
+
+    expect(res.status).toBe(500);
+    expect(await res.text()).toContain('no está configurada');
+    // Not even attempted: the request could not have succeeded.
+    expect(called).toHaveLength(0);
+  });
+
+  it('rejects an oversized upload without calling the API', async () => {
+    const matchId = await createMatchFixture();
+    let calls = 0;
+    stubOcrApi(() => {
+      calls += 1;
+      return ocrResponse([ocrPlayer('CreatorUser', 783)]);
+    });
+
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array(8 * 1024 * 1024 + 1)], { type: 'image/png' }),
+      'huge.png',
+    );
+
+    const res = await SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract`,
+      {
+        method: 'POST',
+        headers: { cookie: await cookieFor(creator) },
+        body: form,
+        redirect: 'manual',
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('supera el límite de 8 MB');
+    expect(calls).toBe(0);
+  });
+
+  it('rejects a file that is not a supported image', async () => {
+    const matchId = await createMatchFixture();
+    let calls = 0;
+    stubOcrApi(() => {
+      calls += 1;
+      return ocrResponse([ocrPlayer('CreatorUser', 783)]);
+    });
+
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'application/pdf' }),
+      'shot.pdf',
+    );
+
+    const res = await SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract`,
+      {
+        method: 'POST',
+        headers: { cookie: await cookieFor(creator) },
+        body: form,
+        redirect: 'manual',
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('no es una imagen soportada');
+    expect(calls).toBe(0);
+  });
+
+  it('caps how many extractions one user can run in a row', async () => {
+    const matchId = await createMatchFixture();
+    let calls = 0;
+    stubOcrApi(() => {
+      calls += 1;
+      return ocrResponse([ocrPlayer('CreatorUser', 783)]);
+    });
+    const cookie = await cookieFor(creator);
+
+    // Eight extractions per ten minutes for one user; the ninth is refused
+    // before the upload is even parsed, so the OCR API is never called again.
+    for (let attempt = 1; attempt <= 8; attempt += 1) {
+      const form = new FormData();
+      form.append(
+        'file',
+        new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+        'shot.png',
+      );
+      const res = await SELF.fetch(
+        `https://example.com/matches/${matchId}/stats/extract`,
+        {
+          method: 'POST',
+          headers: { cookie },
+          body: form,
+          redirect: 'manual',
+        },
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      'shot.png',
+    );
+    const blocked = await SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract`,
+      {
+        method: 'POST',
+        headers: { cookie },
+        body: form,
+        redirect: 'manual',
+      },
+    );
+
+    expect(blocked.status).toBe(400);
+    expect(await blocked.text()).toContain('demasiadas extracciones');
+    expect(calls).toBe(8);
+  });
+
+  it('stops the whole app once the daily extraction budget is spent', async () => {
+    const matchId = await createMatchFixture();
+    let calls = 0;
+    stubOcrApi(() => {
+      calls += 1;
+      return ocrResponse([ocrPlayer('CreatorUser', 783)]);
+    });
+
+    // The daily cap is a fixed-window counter: fill the window the route reads
+    // so no test has to run a hundred extractions to reach it.
+    const windowIndex = Math.floor(Date.now() / 86_400_000);
+    await testEnv.SESSIONS.put(`ocr-day:all:${windowIndex}`, '100', {
+      expirationTtl: 120,
+    });
+
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      'shot.png',
+    );
+    const res = await SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract`,
+      {
+        method: 'POST',
+        headers: { cookie: await cookieFor(creator) },
+        body: form,
+        redirect: 'manual',
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('límite de extracciones por hoy');
+    expect(calls).toBe(0);
   });
 
   it('asks for a file when none is uploaded', async () => {

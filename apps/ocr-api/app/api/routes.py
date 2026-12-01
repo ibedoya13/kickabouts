@@ -17,6 +17,11 @@ router = APIRouter()
 
 ALLOWED_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"}
 
+# The app registers at most six players per match (3v3). A cap here keeps the
+# fuzzy matching bounded no matter who calls the API.
+MAX_ROSTER_SIZE = 32
+MAX_USERNAME_LENGTH = 64
+
 
 def require_api_key(x_api_key: str = Header(default="")) -> None:
     """Enforce the shared secret when OCR_API_KEY is configured."""
@@ -102,6 +107,13 @@ def _read_roster(raw: str | None) -> list[str] | None:
         raise HTTPException(400, "The roster must be a JSON list of usernames.") from exc
     if not isinstance(parsed, list) or not all(isinstance(item, str) for item in parsed):
         raise HTTPException(400, "The roster must be a JSON list of usernames.")
+    # A match has at most six participants; a longer list is not a roster but
+    # an attempt to make the fuzzy matching walk a huge candidate set on every
+    # column.
+    if len(parsed) > MAX_ROSTER_SIZE:
+        raise HTTPException(400, f"The roster accepts at most {MAX_ROSTER_SIZE} usernames.")
+    if any(len(item) > MAX_USERNAME_LENGTH for item in parsed):
+        raise HTTPException(400, f"Each username must be at most {MAX_USERNAME_LENGTH} characters.")
     return parsed
 
 
@@ -125,11 +137,12 @@ async def extract(
     The optional 'roster' form field carries a JSON list of usernames: the
     OCR readings are snapped to those spellings.
     """
+    # The roster is validated before the engine runs: a malformed or oversized
+    # list is the caller's mistake and must not cost a full OCR pass.
+    usernames = _read_roster(roster)
     path, filename = await _read_image(file)
     try:
         result = ocr_engine.run_ocr(path, filename)
     finally:
         path.unlink(missing_ok=True)
-    return ExtractResponse(
-        ocr=result, players=parse_players(result, _read_roster(roster))
-    )
+    return ExtractResponse(ocr=result, players=parse_players(result, usernames))

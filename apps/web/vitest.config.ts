@@ -23,9 +23,10 @@ export default defineConfig({
             // Canonical origin: /login asserts the redirect_uri against it.
             APP_ORIGIN: 'https://kickabouts.amarrete.com',
             // The OCR API is faked in the tests by stubbing global fetch, so
-            // it only needs a recognizable URL.
+            // it only needs a recognizable URL and a credential: a remote URL
+            // without a key is a configuration error the Worker fails closed on.
             OCR_API_URL: 'http://ocr-api.test',
-            OCR_API_KEY: '',
+            OCR_API_KEY: 'test-ocr-key',
           },
         },
       };

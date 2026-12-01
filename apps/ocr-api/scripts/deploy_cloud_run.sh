@@ -28,6 +28,29 @@ REPO="${OCR_REPO:-cloud-run}"
 TIER="${OCR_MODEL_TIER:-tiny}"
 PUBLIC=0
 
+# Sizing. The model runs on CPU and does not parallelise the work across cores
+# for a single capture: measured on the same image, 1 vCPU and 2 vCPU both
+# answer in 13-16 s, so the second core only doubled the bill. One instance is
+# the whole capacity this API needs (one match at a time, a few per evening),
+# and it is also the hard ceiling on what an abused key can cost.
+CPU="${OCR_CPU:-1}"
+MEMORY="${OCR_MEMORY:-1Gi}"
+MAX_INSTANCES="${OCR_MAX_INSTANCES:-1}"
+
+# The runtime identity of the service. It only reads its own secret: the
+# project's default compute account carries roles/editor, which is far more
+# than a service that runs OCR needs.
+RUNTIME_SA="${OCR_RUNTIME_SA:-kickabouts-ocr-run@${PROJECT_ID}.iam.gserviceaccount.com}"
+
+# The identity allowed to invoke the service. The Worker proves itself with
+# this account (roles/run.invoker); anybody else is refused by IAM.
+CALLER_SA="${OCR_CALLER_SA:-kickabouts-ocr-caller@${PROJECT_ID}.iam.gserviceaccount.com}"
+
+# The identity that runs the build. It gets only what a build needs: read the
+# source, push the image, write the build log. The project's default compute
+# account has no roles on purpose.
+BUILD_SA="${OCR_BUILD_SA:-projects/${PROJECT_ID}/serviceAccounts/kickabouts-ocr-build@${PROJECT_ID}.iam.gserviceaccount.com}"
+
 for arg in "$@"; do
   case "$arg" in
     --public) PUBLIC=1 ;;
@@ -60,13 +83,14 @@ if [ "$PUBLIC" = "1" ] && [ -z "${OCR_API_KEY:-}" ]; then
   exit 1
 fi
 
-ENV_VARS="OCR_MODEL_TIER=${TIER},OCR_WARMUP_ON_STARTUP=true,OCR_MAX_UPLOAD_MB=15"
+ENV_VARS="OCR_MODEL_TIER=${TIER},OCR_WARMUP_ON_STARTUP=true,OCR_MAX_UPLOAD_MB=8"
 # Public services do not advertise /docs and /openapi.json.
 [ "$PUBLIC" = "1" ] && ENV_VARS="${ENV_VARS},OCR_ENABLE_DOCS=false"
 [ -n "${OCR_KNOWN_USERNAMES:-}" ] && ENV_VARS="${ENV_VARS},OCR_KNOWN_USERNAMES=${OCR_KNOWN_USERNAMES}"
 [ -n "${OCR_TEAM_ALIASES:-}" ] && ENV_VARS="${ENV_VARS},OCR_TEAM_ALIASES=${OCR_TEAM_ALIASES}"
 
 echo "Proyecto: $PROJECT_ID | región: $REGION | servicio: $SERVICE | tier: $TIER"
+echo "Recursos: $CPU vCPU / $MEMORY, concurrencia 1, máx. $MAX_INSTANCES instancia(s)"
 echo "Imagen:   $IMAGE"
 
 # The APIs must be on before the secret is created or the repository inspected.
@@ -91,14 +115,6 @@ if [ -n "${OCR_API_KEY:-}" ]; then
   fi
 
   # The runtime service account of the service must be able to read the secret.
-  RUNTIME_SA="$(gcloud run services describe "$SERVICE" \
-    --region="$REGION" --project="$PROJECT_ID" \
-    --format='value(spec.template.spec.serviceAccount)' 2>/dev/null || true)"
-  if [ -z "$RUNTIME_SA" ]; then
-    # The default Cloud Run compute service account of the project.
-    RUNTIME_SA="$(gcloud projects describe "$PROJECT_ID" \
-      --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
-  fi
   gcloud secrets add-iam-policy-binding ocr-api-key \
     --member="serviceAccount:${RUNTIME_SA}" \
     --role="roles/secretmanager.secretAccessor" \
@@ -119,6 +135,7 @@ echo "Construyendo la imagen (Cloud Build)..."
 gcloud builds submit "$HERE" \
   --config "$HERE/cloudbuild.yaml" \
   --substitutions "_IMAGE=${IMAGE},_OCR_MODEL_TIER=${TIER}" \
+  --service-account "$BUILD_SA" \
   --project "$PROJECT_ID" --quiet
 
 AUTH_FLAG="--no-allow-unauthenticated"
@@ -130,17 +147,36 @@ gcloud run deploy "$SERVICE" \
   --region "$REGION" \
   --project "$PROJECT_ID" \
   --port 8080 \
-  --memory 2Gi \
-  --cpu 2 \
+  --memory "$MEMORY" \
+  --cpu "$CPU" \
   --concurrency 1 \
   --timeout 120 \
   --min-instances 0 \
-  --max-instances 3 \
+  --max-instances "$MAX_INSTANCES" \
   --cpu-boost \
+  --service-account "$RUNTIME_SA" \
   --set-env-vars "$ENV_VARS" \
   $SECRET_FLAG \
   "$AUTH_FLAG" \
   --quiet
+
+if [ "$PUBLIC" != "1" ]; then
+  # Only the caller account may invoke the service. The public binding left
+  # over from an earlier deployment is removed, so the service stops being
+  # reachable by anyone who learns the shared secret.
+  gcloud run services add-iam-policy-binding "$SERVICE" \
+    --region "$REGION" \
+    --project "$PROJECT_ID" \
+    --member "serviceAccount:${CALLER_SA}" \
+    --role "roles/run.invoker" \
+    --quiet >/dev/null
+  gcloud run services remove-iam-policy-binding "$SERVICE" \
+    --region "$REGION" \
+    --project "$PROJECT_ID" \
+    --member "allUsers" \
+    --role "roles/run.invoker" \
+    --quiet >/dev/null 2>&1 || true
+fi
 
 URL="$(gcloud run services describe "$SERVICE" \
   --region "$REGION" --project "$PROJECT_ID" \

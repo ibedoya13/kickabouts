@@ -14,14 +14,30 @@ captura real contra el Worker y la API desplegados).
 | Worker             | `https://kickabouts.amarrete.com` (Cloudflare Workers)                                 |
 | API OCR            | `https://kickabouts-ocr-akeen4rlgq-uc.a.run.app` (Cloud Run, `amarrete`/`us-central1`) |
 | Secreto compartido | Secret Manager `ocr-api-key` ↔ secreto `OCR_API_KEY` del Worker                        |
+| Token de IAM       | secreto `OCR_GCP_SERVICE_ACCOUNT` del Worker (llave de `kickabouts-ocr-caller`)        |
 
 El Worker apunta a la URL en `vars.OCR_API_URL` (`apps/web/wrangler.jsonc`) y
-manda la clave como `X-API-Key`. El servicio es público pero exige esa clave en
-`/api/v1/*`; `/health` queda abierto.
+llama a la API con **dos credenciales independientes**:
 
-Latencia real en Cloud Run (tier `tiny`, 2 vCPU): **~10-12 s por captura**. El
-Worker corta a los 120 s. Un cold start (escala a cero) suma la carga del
-modelo.
+1. un token de Google firmado por `kickabouts-ocr-caller` (`roles/run.invoker`),
+   que es lo que la política IAM exige;
+2. la clave compartida como `X-API-Key`, que valida la propia aplicación.
+
+La política IAM del servicio sólo tiene un binding (`roles/run.invoker` para
+esa cuenta): sin token la llamada se corta con **403** antes de llegar a la
+API, así que la clave por sí sola no abre nada.
+
+Latencia real en Cloud Run (tier `tiny`, 1 vCPU / 1 GiB): **~15 s por
+captura**. El Worker corta a los 120 s. Un cold start (escala a cero) suma la
+carga del modelo.
+
+### Límites de gasto
+
+| Capa      | Límite                                                      |
+| --------- | ----------------------------------------------------------- |
+| Cloud Run | `--max-instances 1` (techo duro)                            |
+| API       | 10 req/min y 200 req/día por cliente                        |
+| Worker    | 8 extracciones por usuario cada 10 min; 100/día para la app |
 
 ## Qué devuelve la API
 
