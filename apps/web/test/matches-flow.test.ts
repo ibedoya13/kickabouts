@@ -294,7 +294,14 @@ describe('POST /matches', () => {
       await cookieFor(creator),
     );
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('penales');
+    const body = await res.text();
+    expect(body).toContain('penales');
+    // The form re-renders with everything submitted intact, so the user can
+    // just add the penalties instead of starting over.
+    expect(body).toMatch(/<option value="2v2" selected/);
+    expect(body).toMatch(/name="team_a" value="1" checked/);
+    expect(body).toMatch(/name="score_team_a"[^>]*value="1"/);
+    expect(body).toContain('id="penalties-hint"');
     expect(await countMatches()).toBe(0);
   });
 

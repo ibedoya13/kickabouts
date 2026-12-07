@@ -225,6 +225,9 @@ describe('POST /users', () => {
     expect(res.status).toBe(400);
     const body = await res.text();
     expect(body).toContain('duplicate@test.dev');
+    // The create form keeps what was typed instead of blanking out.
+    expect(body).toMatch(/name="email"[^>]*value="duplicate@test\.dev"/);
+    expect(body).toMatch(/name="username"[^>]*value="DuplicateUser"/);
     expect(await countUsersByEmail('duplicate@test.dev')).toBe(1);
   });
 
@@ -287,6 +290,8 @@ describe('POST /users/:id/username', () => {
       await cookieFor(admin),
     );
     expect(res.status).toBe(400);
+    // The attempted value stays in the rename input for correction.
+    expect(await res.text()).toMatch(/value="no valido!"/);
   });
 
   it('responds 403 for a signed-in player', async () => {
@@ -307,7 +312,10 @@ describe('POST /users/:id/delete', () => {
       await cookieFor(admin),
     );
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('No puedes eliminar tu propio usuario');
+    const body = await res.text();
+    expect(body).toContain('No puedes eliminar tu propio usuario.');
+    // Rendered as a normal page, not a bare text response.
+    expect(body).toContain('Kickabouts');
     expect(await countUsersByEmail(admin.email)).toBe(1);
   });
 

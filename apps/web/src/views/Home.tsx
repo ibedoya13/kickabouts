@@ -12,8 +12,8 @@ export function Home({ user }: HomeProps) {
         <h2>{user ? 'Bienvenido de nuevo' : 'Entra a la cancha'}</h2>
         <p>
           {user
-            ? 'Tu sesión está activa. Registrá los resultados de la última jornada o consultá el historial.'
-            : 'Iniciá sesión con tu cuenta de Google para registrar resultados y sortear equipos. Solo los jugadores configurados por un administrador pueden ingresar.'}
+            ? 'Tu sesión está activa. Registra los resultados de la última jornada o consulta el historial.'
+            : 'Inicia sesión con tu cuenta de Google para registrar resultados y sortear equipos. Solo los jugadores configurados por un administrador pueden ingresar.'}
         </p>
         {user ? (
           <a class="cta-button" href="/matches">

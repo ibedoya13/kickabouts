@@ -41,10 +41,18 @@ async function renderDrawForm(
   user: SessionUser | undefined,
   error?: string,
   status: 200 | 400 = 200,
+  submitted?: { modality: string; players: number[] },
 ): Promise<Response> {
   const users = await listPlayerOptions(c.env.DB);
   c.status(status);
-  return c.render(<DrawFormView users={users} error={error} user={user} />);
+  return c.render(
+    <DrawFormView
+      users={users}
+      error={error}
+      user={user}
+      submitted={submitted}
+    />,
+  );
 }
 
 /** Renders a simple Spanish 404 page for an unknown draw. */
@@ -54,7 +62,7 @@ async function renderDrawNotFound(c: Context<AppEnv>): Promise<Response> {
     <Layout user={c.get('user')}>
       <div class="card">
         <h2>Sorteo no encontrado</h2>
-        <p>El sorteo que buscás no existe o fue eliminado.</p>
+        <p>El sorteo que buscas no existe o fue eliminado.</p>
         <a href="/draws">Volver al historial</a>
       </div>
     </Layout>,
@@ -107,16 +115,21 @@ drawsRoutes.post('/draws', verifyOrigin, requireUser, async (c) => {
   const formData = await c.req.raw.formData();
 
   const modality = formData.get('modality');
+  const players = parsePlayerIds(formData.getAll('players'));
+  const submitted = {
+    modality: typeof modality === 'string' ? modality : '',
+    players,
+  };
   if (typeof modality !== 'string' || !isDrawModality(modality)) {
     return renderDrawForm(
       c,
       user,
       'La modalidad seleccionada no es válida.',
       400,
+      submitted,
     );
   }
 
-  const players = parsePlayerIds(formData.getAll('players'));
   const rules = MODALITY_RULES[modality];
   if (players.length !== rules.players) {
     return renderDrawForm(
@@ -124,6 +137,7 @@ drawsRoutes.post('/draws', verifyOrigin, requireUser, async (c) => {
       user,
       `La modalidad ${modality} requiere ${rules.players} jugadores seleccionados.`,
       400,
+      submitted,
     );
   }
 
@@ -153,6 +167,7 @@ drawsRoutes.post('/draws', verifyOrigin, requireUser, async (c) => {
       user,
       'Alguno de los jugadores o el creador del sorteo no existe.',
       400,
+      submitted,
     );
   }
 });

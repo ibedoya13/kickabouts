@@ -14,6 +14,8 @@ interface MatchDetailViewProps {
   canEdit?: boolean;
   error?: string;
   notice?: string;
+  /** Raw manual-stats values from a failed submission, echoed into the form. */
+  statsSubmitted?: Record<number, Record<string, string>>;
 }
 
 /** Styles for the stats table and the two update forms. */
@@ -39,7 +41,7 @@ const statsStyles = `
      manual form, whose last element is the save button. */
   .stats-form--extract { margin-top: 1.5rem; }
   .file-input { display: block; margin-bottom: 0.75rem; color: var(--kb-fg-muted); font-size: 0.875rem; }
-  .file-label { display: block; margin-bottom: 0.35rem; font-size: 0.75rem; color: var(--kb-fg-muted); }
+  .file-label { display: block; margin: 1rem 0 0.5rem; font-size: 0.75rem; color: var(--kb-fg-muted); }
   /* Style the native file picker button: by default it is the only light
      element left in the dark theme. */
   .file-input::file-selector-button {
@@ -54,6 +56,14 @@ const statsStyles = `
     font-family: inherit;
   }
   .file-input::file-selector-button:hover { background: rgba(16, 185, 129, 0.12); }
+  .ocr-overlay { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; background: rgba(0, 0, 0, 0.62); }
+  .ocr-overlay[hidden] { display: none; }
+  .ocr-spinner { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 3px solid var(--kb-border); border-top-color: var(--kb-field-green); animation: ocr-spin 0.8s linear infinite; }
+  @keyframes ocr-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ocr-spinner { animation-duration: 2.4s; } }
+  .ocr-overlay-text { color: var(--kb-pure-white); font-size: 0.95rem; text-align: center; padding: 0 1rem; }
+  .ocr-status { min-height: 1.2em; margin-bottom: 0.75rem; }
+  .submit-button:disabled { opacity: 0.5; cursor: wait; }
 `;
 
 /** Formats a stat value, or a dash when it is not recorded. */
@@ -115,9 +125,11 @@ function StatsTable({ participants }: { participants: ParticipantUser[] }) {
 function ManualStatsForm({
   matchId,
   participants,
+  statsSubmitted,
 }: {
   matchId: number;
   participants: ParticipantUser[];
+  statsSubmitted?: Record<number, Record<string, string>>;
 }) {
   return (
     <form class="stats-form" method="post" action={`/matches/${matchId}/stats`}>
@@ -132,7 +144,11 @@ function ManualStatsForm({
                   type="number"
                   step="1"
                   name={`stat_${participant.userId}_${field}`}
-                  value={participant.stats?.[field] ?? ''}
+                  value={
+                    statsSubmitted?.[participant.userId]?.[field] ??
+                    participant.stats?.[field] ??
+                    ''
+                  }
                 />
               </label>
             ))}
@@ -142,7 +158,11 @@ function ManualStatsForm({
                 type="number"
                 step="1"
                 name={`score_${participant.userId}`}
-                value={participant.score ?? ''}
+                value={
+                  statsSubmitted?.[participant.userId]?.score ??
+                  participant.score ??
+                  ''
+                }
               />
             </label>
           </div>
@@ -155,37 +175,61 @@ function ManualStatsForm({
   );
 }
 
-/** OCR form: uploads a screenshot of the Team Evaluation screen. */
-function ExtractStatsForm({ matchId }: { matchId: number }) {
+/**
+ * OCR form: uploads a screenshot of the Team Evaluation screen.
+ *
+ * With JavaScript, the extraction runs in the browser (public/ocr-client.js,
+ * bundled from src/client/browserOcr.ts): the screenshot never leaves the
+ * device and the extracted players are posted as JSON. Without JavaScript
+ * the form falls back to the multipart POST against the OCR API route.
+ */
+function ExtractStatsForm({
+  matchId,
+  participants,
+}: {
+  matchId: number;
+  participants: ParticipantUser[];
+}) {
   return (
-    <form
-      class="stats-form stats-form--extract"
-      method="post"
-      action={`/matches/${matchId}/stats/extract`}
-      enctype="multipart/form-data"
-    >
-      <fieldset>
-        <legend>Extraer desde una captura</legend>
-        <p>
-          Subí la captura de la pantalla de evaluación del equipo. Los jugadores
-          se reconocen por su nombre de usuario.
-        </p>
-        <label class="file-label" for="stats-file">
-          Captura
-        </label>
-        <input
-          class="file-input"
-          id="stats-file"
-          type="file"
-          name="file"
-          accept="image/*"
-          required
-        />
-        <button class="submit-button secondary" type="submit">
-          Extraer estadísticas
-        </button>
-      </fieldset>
-    </form>
+    <>
+      <form
+        id="stats-extract-form"
+        class="stats-form stats-form--extract"
+        method="post"
+        action={`/matches/${matchId}/stats/extract`}
+        enctype="multipart/form-data"
+        data-roster={JSON.stringify(participants.map((p) => p.username))}
+        data-extract-url={`/matches/${matchId}/stats/extract-json`}
+      >
+        <fieldset>
+          <legend>Extraer desde una captura</legend>
+          <p>
+            Sube la captura de la pantalla de evaluación del equipo para
+            completar las estadísticas automáticamente.
+          </p>
+          <label class="file-label" for="stats-file">
+            Captura
+          </label>
+          <input
+            class="file-input"
+            id="stats-file"
+            type="file"
+            name="file"
+            accept="image/*"
+            required
+          />
+          <p class="ocr-status" id="stats-ocr-status" role="status" />
+          <button class="submit-button secondary" type="submit">
+            Extraer estadísticas
+          </button>
+        </fieldset>
+      </form>
+      <div class="ocr-overlay" id="stats-ocr-overlay" hidden>
+        <div class="ocr-spinner" aria-hidden="true" />
+        <p class="ocr-overlay-text" id="stats-ocr-overlay-text" role="status" />
+      </div>
+      <script src="/ocr-client.js" type="module" />
+    </>
   );
 }
 
@@ -200,6 +244,7 @@ export function MatchDetailView({
   canEdit = false,
   error,
   notice,
+  statsSubmitted,
 }: MatchDetailViewProps) {
   const nonce = useNonce();
   const participants = [...match.teamA, ...match.teamB];
@@ -239,8 +284,12 @@ export function MatchDetailView({
                 <ManualStatsForm
                   matchId={match.id}
                   participants={participants}
+                  statsSubmitted={statsSubmitted}
                 />
-                <ExtractStatsForm matchId={match.id} />
+                <ExtractStatsForm
+                  matchId={match.id}
+                  participants={participants}
+                />
               </>
             ) : null}
           </>

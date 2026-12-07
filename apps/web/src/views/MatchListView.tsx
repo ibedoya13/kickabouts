@@ -26,7 +26,7 @@ export function MatchListView({ matches, user }: MatchListViewProps) {
           <a href="/draws/new">Sortear equipos</a>
         </p>
         {matches.length === 0 ? (
-          <p>Todavía no hay partidos registrados. ¡Sumá el primero!</p>
+          <p>Todavía no hay partidos registrados. ¡Suma el primero!</p>
         ) : (
           matches.map((match) => (
             <MatchScoreboard

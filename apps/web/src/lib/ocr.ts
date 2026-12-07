@@ -116,7 +116,7 @@ export function isLocalOcrUrl(baseUrl: string): boolean {
 function assertAcceptedImage(image: File | Blob): void {
   if (image.size > OCR_MAX_UPLOAD_BYTES) {
     throw new OcrApiError(
-      'La captura supera el límite de 8 MB. Comprimila o recortala.',
+      'La captura supera el límite de 8 MB. Comprímela o recórtala.',
       413,
     );
   }
@@ -139,7 +139,7 @@ function assertAcceptedImage(image: File | Blob): void {
  */
 function describeOcrFailure(status: number): string {
   if (status === 401 || status === 403) {
-    return 'La API de OCR rechazó la credencial del servicio. Avisá a un administrador.';
+    return 'La API de OCR rechazó la credencial del servicio. Avisa a un administrador.';
   }
   if (status === 413) {
     return 'La captura es demasiado grande para procesarla.';
@@ -148,10 +148,10 @@ function describeOcrFailure(status: number): string {
     return 'El archivo no es una imagen soportada.';
   }
   if (status === 429) {
-    return 'Se hicieron demasiadas extracciones seguidas. Esperá unos minutos.';
+    return 'Se hicieron demasiadas extracciones seguidas. Espera unos minutos.';
   }
   if (status >= 500) {
-    return 'La API de OCR falló al procesar la captura. Intentá de nuevo en unos minutos.';
+    return 'La API de OCR falló al procesar la captura. Inténtalo de nuevo en unos minutos.';
   }
   return 'La API de OCR no pudo procesar la captura.';
 }
@@ -210,8 +210,8 @@ export async function extractPlayers(
     );
     throw new OcrApiError(
       timedOut
-        ? 'La extracción tardó más de lo permitido. Intentá de nuevo.'
-        : 'No se pudo contactar la API de OCR. Intentá de nuevo en unos minutos.',
+        ? 'La extracción tardó más de lo permitido. Inténtalo de nuevo.'
+        : 'No se pudo contactar la API de OCR. Inténtalo de nuevo en unos minutos.',
     );
   }
 
@@ -239,6 +239,66 @@ export async function extractPlayers(
       dribbling: player.stats?.dribbling ?? null,
     },
   }));
+}
+
+const STAT_FIELDS_OCR: (keyof OcrPlayerStats)[] = [
+  'offensive_positioning',
+  'shooting',
+  'dueling',
+  'defensive_positioning',
+  'passing',
+  'dribbling',
+];
+
+/** A nullable integer stat in an untrusted payload; null when absent or invalid. */
+function nullableStat(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.trunc(value)
+    : null;
+}
+
+/** A nullable string in an untrusted payload; null when absent or invalid. */
+function nullableString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+/**
+ * Validates the players a browser-side extraction posts to the match route.
+ *
+ * The browser runs the OCR and the extraction (see lib/ocrExtraction.ts), so
+ * the payload is untrusted input in the same way an uploaded file is: it is
+ * capped to OCR_MAX_PLAYERS entries and every field is normalized to its
+ * declared type, with anything unexpected becoming null. Returns null when
+ * the body is not a `{ players: [...] }` object at all.
+ */
+export function parseExtractedPlayersJson(body: unknown): OcrPlayer[] | null {
+  if (typeof body !== 'object' || body === null || !('players' in body)) {
+    return null;
+  }
+  const raw = (body as { players: unknown }).players;
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  return raw.slice(0, OCR_MAX_PLAYERS).map((entry) => {
+    const player =
+      typeof entry === 'object' && entry !== null
+        ? (entry as Record<string, unknown>)
+        : {};
+    const rawStats =
+      typeof player.stats === 'object' && player.stats !== null
+        ? (player.stats as Record<string, unknown>)
+        : {};
+    const stats = Object.fromEntries(
+      STAT_FIELDS_OCR.map((field) => [field, nullableStat(rawStats[field])]),
+    ) as unknown as OcrPlayerStats;
+    return {
+      username: nullableString(player.username),
+      platform: nullableString(player.platform),
+      team_name: nullableString(player.team_name),
+      total_points: nullableStat(player.total_points),
+      stats,
+    };
+  });
 }
 
 /**

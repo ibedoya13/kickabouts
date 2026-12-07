@@ -12,6 +12,8 @@
       "!**/worker-configuration.d.ts",
       "!**/.wrangler",
       "!**/.hermes",
+      "!**/node_modules",
+      "!apps/web/public/ocr-client.js",
       "!apps/ocr-api"
     ]
   },

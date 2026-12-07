@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "dev": "npm run build:client && wrangler dev",
+    "deploy": "npm run build:client && wrangler deploy",
+    "build:client": "esbuild src/client/browserOcr.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=public/ocr-client.js",
     "types": "wrangler types",
     "test": "vitest run",
     "lint": "biome check .",
@@ -13,11 +14,13 @@
     "db:seed:local": "wrangler d1 execute kickabouts-db --local --file=scripts/seed-test-users.sql"
   },
   "dependencies": {
-    "hono": "^4.13.19"
+    "hono": "^4.13.19",
+    "runonweb": "^0.1.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
     "@cloudflare/vitest-plugin": "^1.8.4",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0",
     "wrangler": "^4.164.0"

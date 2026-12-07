@@ -178,6 +178,11 @@ describe('GET /matches/:id', () => {
     // explicit action the browser posts to /matches/:id and gets a 404.
     expect(body).toContain('Guardar estadísticas');
     expect(body).toContain('Extraer estadísticas');
+    // Browser-flow POC: the loading overlay exists, and the model tier is
+    // fixed (no size selector in the form).
+    expect(body).toContain('id="stats-ocr-overlay"');
+    expect(body).toContain('/ocr-client.js');
+    expect(body).not.toContain('stats-ocr-size');
     expect(body).toContain(`action="/matches/${matchId}/stats"`);
     expect(body).toContain(`action="/matches/${matchId}/stats/extract"`);
   });
@@ -241,13 +246,21 @@ describe('POST /matches/:id/stats', () => {
           cookie: await cookieFor(creator),
           'content-type': 'application/x-www-form-urlencoded',
         },
-        body: new URLSearchParams([['stat_1_dueling', 'muchos']]).toString(),
+        body: new URLSearchParams([
+          ['stat_1_dueling', 'muchos'],
+          ['stat_1_passing', '-56'],
+        ]).toString(),
         redirect: 'manual',
       },
     );
 
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('números enteros');
+    const body = await res.text();
+    expect(body).toContain('números enteros');
+    // Both the invalid value and the valid one typed alongside survive the
+    // error re-render, ready to correct instead of retyping everything.
+    expect(body).toMatch(/name="stat_1_dueling"[^>]*value="muchos"/);
+    expect(body).toMatch(/name="stat_1_passing"[^>]*value="-56"/);
 
     const detail = await getMatch(testEnv.DB, matchId);
     expect(
@@ -676,6 +689,109 @@ describe('POST /matches/:id/stats/extract', () => {
     );
 
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('Subí una captura');
+    expect(await res.text()).toContain('Sube una captura');
+  });
+});
+
+describe('POST /matches/:id/stats/extract-json (browser extraction)', () => {
+  /** Posts a browser extraction exactly as src/client/browserOcr.ts does. */
+  async function postBrowserExtraction(
+    matchId: number,
+    cookie: string,
+    players: unknown,
+  ): Promise<Response> {
+    return SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract-json`,
+      {
+        method: 'POST',
+        headers: {
+          cookie,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ players }),
+        redirect: 'manual',
+      },
+    );
+  }
+
+  it('stores the browser-extracted stats, matched by username', async () => {
+    const matchId = await createMatchFixture();
+
+    const res = await postBrowserExtraction(matchId, await cookieFor(creator), [
+      ocrPlayer('PlayerThree', 1725),
+      ocrPlayer('CreatorUser', 783, { dueling: 505 }),
+      ocrPlayer('SomeOnlineRival', 1200),
+    ]);
+
+    expect(res.status).toBe(200);
+    const body = await res.json<{ updated: number; unmatched: string[] }>();
+    expect(body.updated).toBe(2);
+    expect(body.unmatched).toEqual(['SomeOnlineRival']);
+
+    const detail = await getMatch(testEnv.DB, matchId);
+    const alpha = detail?.teamA.find((p) => p.userId === creator.id);
+    expect(alpha?.score).toBe(783);
+    expect(alpha?.stats?.dueling).toBe(505);
+    expect(alpha?.stats?.passing).toBe(-56);
+  });
+
+  it('rejects a malformed payload', async () => {
+    const matchId = await createMatchFixture();
+
+    const res = await SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract-json`,
+      {
+        method: 'POST',
+        headers: {
+          cookie: await cookieFor(creator),
+          'content-type': 'application/json',
+        },
+        body: 'not json',
+        redirect: 'manual',
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('no es válida');
+  });
+
+  it('rejects an empty extraction', async () => {
+    const matchId = await createMatchFixture();
+
+    const res = await postBrowserExtraction(
+      matchId,
+      await cookieFor(creator),
+      [],
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('columnas de jugadores legibles');
+  });
+
+  it('denies users who cannot edit the match', async () => {
+    const matchId = await createMatchFixture();
+
+    const res = await postBrowserExtraction(matchId, await cookieFor(other), [
+      ocrPlayer('CreatorUser', 783),
+    ]);
+
+    expect(res.status).toBe(403);
+  });
+
+  it('redirects anonymous requests to login', async () => {
+    const matchId = await createMatchFixture();
+
+    const res = await SELF.fetch(
+      `https://example.com/matches/${matchId}/stats/extract-json`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ players: [ocrPlayer('CreatorUser', 783)] }),
+        redirect: 'manual',
+      },
+    );
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toContain('/login');
   });
 });

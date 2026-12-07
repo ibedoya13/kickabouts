@@ -7,6 +7,10 @@ interface UsersViewProps {
   users: UserRow[];
   error?: string;
   user?: SessionUser;
+  /** Values from a failed create-user submission, echoed into the form. */
+  formValues?: { email: string; username: string; role: string };
+  /** Attempted usernames from a failed rename, by user id. */
+  usernameAttempts?: Record<number, string>;
 }
 
 /**
@@ -70,7 +74,13 @@ const userDialogScript = `(function () {
 })();`;
 
 /** Admin-only user management panel: a compact list plus one dialog per user. */
-export function UsersView({ users, error, user }: UsersViewProps) {
+export function UsersView({
+  users,
+  error,
+  user,
+  formValues,
+  usernameAttempts,
+}: UsersViewProps) {
   const nonce = useNonce();
   return (
     <Layout user={user}>
@@ -154,7 +164,7 @@ export function UsersView({ users, error, user }: UsersViewProps) {
               <input
                 name="username"
                 type="text"
-                value={row.username}
+                value={usernameAttempts?.[row.id] ?? row.username}
                 minlength={3}
                 maxlength={16}
                 pattern="[A-Za-z0-9_-]+"
@@ -192,6 +202,7 @@ export function UsersView({ users, error, user }: UsersViewProps) {
             <input
               name="username"
               type="text"
+              value={formValues?.username ?? ''}
               minlength={3}
               maxlength={16}
               pattern="[A-Za-z0-9_-]+"
@@ -200,13 +211,22 @@ export function UsersView({ users, error, user }: UsersViewProps) {
           </label>
           <label class="field">
             Correo electrónico
-            <input name="email" type="email" required />
+            <input
+              name="email"
+              type="email"
+              value={formValues?.email ?? ''}
+              required
+            />
           </label>
           <label class="field">
             Rol
             <select name="role">
-              <option value="player">Jugador</option>
-              <option value="admin">Administrador</option>
+              <option value="player" selected={formValues?.role !== 'admin'}>
+                Jugador
+              </option>
+              <option value="admin" selected={formValues?.role === 'admin'}>
+                Administrador
+              </option>
             </select>
           </label>
           <button class="submit-button" type="submit">

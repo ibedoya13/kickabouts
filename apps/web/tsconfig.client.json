@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "src/client/**/*.ts",
+    "src/lib/ocrExtraction.ts",
+    "src/lib/ocr.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
+}

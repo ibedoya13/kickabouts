@@ -22,10 +22,20 @@ async function renderUsersPage(
   user: SessionUser | undefined,
   error?: string,
   status: 200 | 400 = 200,
+  formValues?: { email: string; username: string; role: string },
+  usernameAttempts?: Record<number, string>,
 ): Promise<Response> {
   const users = await listUsers(c.env.DB);
   c.status(status);
-  return c.render(<UsersView users={users} error={error} user={user} />);
+  return c.render(
+    <UsersView
+      users={users}
+      error={error}
+      user={user}
+      formValues={formValues}
+      usernameAttempts={usernameAttempts}
+    />,
+  );
 }
 
 function isRole(value: string): value is 'admin' | 'player' {
@@ -66,6 +76,7 @@ usersRoutes.post(
     const username =
       typeof body.username === 'string' ? body.username.trim() : '';
     const role = typeof body.role === 'string' ? body.role : '';
+    const formValues = { email, username, role };
 
     if (!EMAIL_PATTERN.test(email)) {
       return renderUsersPage(
@@ -73,6 +84,7 @@ usersRoutes.post(
         user,
         'Introduce un correo electrónico válido.',
         400,
+        formValues,
       );
     }
     if (!isValidUsername(username)) {
@@ -81,10 +93,17 @@ usersRoutes.post(
         user,
         'El nombre de usuario debe tener entre 3 y 16 caracteres, solo letras, números, guiones y guiones bajos.',
         400,
+        formValues,
       );
     }
     if (!isRole(role)) {
-      return renderUsersPage(c, user, 'El rol seleccionado no es válido.', 400);
+      return renderUsersPage(
+        c,
+        user,
+        'El rol seleccionado no es válido.',
+        400,
+        formValues,
+      );
     }
 
     try {
@@ -93,7 +112,7 @@ usersRoutes.post(
       if (!(error instanceof ValidationError)) {
         throw error;
       }
-      return renderUsersPage(c, user, toSpanishMessage(error), 400);
+      return renderUsersPage(c, user, toSpanishMessage(error), 400, formValues);
     }
     return c.redirect('/users');
   },
@@ -124,13 +143,24 @@ usersRoutes.post(
     try {
       const changed = await updateUsername(c.env.DB, id, username);
       if (!changed) {
-        return renderUsersPage(c, user, 'El usuario no existe.', 400);
+        return renderUsersPage(
+          c,
+          user,
+          'El usuario no existe.',
+          400,
+          undefined,
+          {
+            [id]: username,
+          },
+        );
       }
     } catch (error) {
       if (!(error instanceof ValidationError)) {
         throw error;
       }
-      return renderUsersPage(c, user, toSpanishMessage(error), 400);
+      return renderUsersPage(c, user, toSpanishMessage(error), 400, undefined, {
+        [id]: username,
+      });
     }
 
     return c.redirect('/users');
@@ -157,7 +187,12 @@ usersRoutes.post(
     }
 
     if (user && id === user.id) {
-      return c.text('No puedes eliminar tu propio usuario', 400);
+      return renderUsersPage(
+        c,
+        user,
+        'No puedes eliminar tu propio usuario.',
+        400,
+      );
     }
 
     // The user is deactivated, not deleted: their match history must
