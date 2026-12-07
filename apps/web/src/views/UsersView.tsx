@@ -1,6 +1,5 @@
 import { Layout } from '../components/Layout';
-import { PlayerRadarChart, radarStyles } from '../components/PlayerRadar';
-import { STAT_FIELDS, STAT_LABELS } from '../db/matches';
+import { radarStyles, UserStatsRadarDialog } from '../components/PlayerRadar';
 import type { UserRow, UserStatsAggregate } from '../db/users';
 import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
@@ -77,64 +76,6 @@ const userDialogScript = `(function () {
   );
 })();`;
 
-/**
- * Radar dialog for one user: average stats over their match history, or a
- * placeholder message when the player has no recorded stats yet.
- */
-function UserRadarDialog({
-  userId,
-  username,
-  aggregate,
-}: {
-  userId: number;
-  username: string;
-  aggregate?: UserStatsAggregate;
-}) {
-  const rounded = (value: number | null): string =>
-    value === null ? '—' : String(Math.round(value));
-  return (
-    <dialog
-      class="user-dialog radar-dialog"
-      id={`user-radar-${userId}`}
-      aria-label={`Radar de ${username}`}
-    >
-      <h3>Radar de {username}</h3>
-      {aggregate ? (
-        <>
-          <p class="radar-meta">
-            Promedio de {aggregate.matches} partido
-            {aggregate.matches === 1 ? '' : 's'}
-          </p>
-          {aggregate.scoreAverage !== null ? (
-            <p class="radar-meta">
-              Puntos totales (promedio):{' '}
-              <strong>{Math.round(aggregate.scoreAverage)}</strong>
-            </p>
-          ) : null}
-          <div class="radar-layout">
-            <PlayerRadarChart stats={aggregate.stats} />
-            <ul class="radar-values">
-              {STAT_FIELDS.map((field) => (
-                <li key={field}>
-                  <span>{STAT_LABELS[field]}</span>
-                  <strong>{rounded(aggregate.stats[field])}</strong>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
-      ) : (
-        <p>Todavía no se han registrado estadísticas para este jugador.</p>
-      )}
-      <div class="dialog-actions">
-        <button class="close-button" type="button" data-dialog-close>
-          Cerrar
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
 /** Admin-only user management panel: a compact list plus one dialog per user. */
 export function UsersView({
   users,
@@ -173,8 +114,6 @@ export function UsersView({
         .card h3 { color: var(--kb-pure-white); margin-bottom: 0.75rem; }
         .radar-button { margin-left: auto; background: transparent; color: var(--kb-field-green); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; font: inherit; white-space: nowrap; }
         .radar-button:hover { border-color: var(--kb-field-green); }
-        .radar-meta { color: var(--kb-fg-muted); margin-bottom: 0.75rem; }
-        .user-dialog.radar-dialog { max-width: 34rem; }
         ${radarStyles}
       `}</style>
       <div class="card">
@@ -271,8 +210,8 @@ export function UsersView({
               </button>
             </div>
           </dialog>
-          <UserRadarDialog
-            userId={row.id}
+          <UserStatsRadarDialog
+            dialogId={`user-radar-${row.id}`}
             username={row.username}
             aggregate={statsByUser?.[row.id]}
           />

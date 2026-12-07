@@ -1,5 +1,9 @@
 import { Layout } from '../components/Layout';
-import { PlayerRadarChart, radarStyles } from '../components/PlayerRadar';
+import {
+  PlayerRadarChart,
+  radarDialogScript,
+  radarStyles,
+} from '../components/PlayerRadar';
 import type { MatchDetail, ParticipantUser, PlayerStats } from '../db/matches';
 import { STAT_FIELDS, STAT_LABELS, STAT_SHORT_LABELS } from '../db/matches';
 import type { PlayerOption } from '../db/users';
@@ -69,10 +73,6 @@ const statsStyles = `
      are stored; the dialog shows the hexagonal chart. */
   .radar-trigger { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--kb-field-green); cursor: pointer; }
   .radar-trigger:hover { text-decoration: underline; }
-  .radar-dialog { background: var(--kb-medium-gray); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 12px; padding: 1.25rem 1.5rem; max-width: 34rem; width: calc(100% - 2rem); margin: auto; }
-  .radar-dialog::backdrop { background: rgba(0, 0, 0, 0.62); }
-  .radar-dialog h3 { margin-bottom: 0.25rem; }
-  .radar-total { color: var(--kb-fg-muted); margin-bottom: 1rem; }
   ${radarStyles}
 `;
 
@@ -137,52 +137,6 @@ function PlayerRadarDialog({ participant }: { participant: ParticipantUser }) {
     </dialog>
   );
 }
-
-/** Opens/closes the radar dialogs (same pattern as the users dialogs). */
-const radarDialogScript = `(function () {
-  function openDialog(id) {
-    var dialog = document.getElementById(id);
-    if (!dialog) return;
-    if (typeof dialog.showModal === 'function') {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute('open', '');
-    }
-  }
-  function closeDialog(dialog) {
-    if (typeof dialog.close === 'function') {
-      dialog.close();
-    } else {
-      dialog.removeAttribute('open');
-    }
-  }
-  Array.prototype.forEach.call(
-    document.querySelectorAll('[data-dialog-target]'),
-    function (trigger) {
-      trigger.addEventListener('click', function () {
-        openDialog(trigger.getAttribute('data-dialog-target'));
-      });
-    },
-  );
-  Array.prototype.forEach.call(
-    document.querySelectorAll('[data-dialog-close]'),
-    function (button) {
-      button.addEventListener('click', function () {
-        var dialog = button.closest('dialog');
-        if (!dialog) return;
-        closeDialog(dialog);
-      });
-    },
-  );
-  Array.prototype.forEach.call(
-    document.querySelectorAll('dialog.radar-dialog'),
-    function (dialog) {
-      dialog.addEventListener('click', function (event) {
-        if (event.target === dialog) closeDialog(dialog);
-      });
-    },
-  );
-})();`;
 
 /**
  * Statistics table: one row per participant, one column per stat.

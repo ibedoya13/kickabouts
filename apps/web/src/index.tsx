@@ -4,6 +4,7 @@ import type { PropsWithChildren } from 'hono/jsx';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import { secureHeaders } from 'hono/secure-headers';
 import { readSessionUser } from './auth/session';
+import { listUserStatsAggregates } from './db/users';
 import { contentSecurityPolicy, cspNonce } from './lib/csp';
 import { requestLogger } from './lib/logger';
 import { NonceContext } from './lib/nonce';
@@ -58,7 +59,12 @@ app.use(
 // Views
 app.get('/', async (c) => {
   const user = (await readSessionUser(c.env, c)) ?? undefined;
-  return c.render(<Home user={user} />);
+  if (!user) {
+    return c.render(<Home user={undefined} />);
+  }
+  // Signed-in only: the user's own history-averaged radar stats.
+  const statsByUser = await listUserStatsAggregates(c.env.DB);
+  return c.render(<Home user={user} userStats={statsByUser[user.id]} />);
 });
 
 // Auth routes

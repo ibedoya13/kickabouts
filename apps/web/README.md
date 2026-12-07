@@ -95,7 +95,9 @@ estadísticas manuales y usuarios/perfil.
 Si un jugador tiene las seis estadísticas almacenadas, su nombre en la tabla
 abre un modal con un gráfico radar hexagonal (colocación ofensiva arriba,
 tiros noreste, duelo sureste, colocación defensiva abajo, pases suroeste y
-drible noroeste).
+drible noroeste). El mismo radar con el promedio del historial está disponible
+para el admin en `/users`, y para cada usuario con sesión —solo sobre sus
+propias estadísticas— en la pantalla de inicio («Todo queda en el historial»).
 
 ## Estructura
 

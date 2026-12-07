@@ -1,9 +1,11 @@
 import {
   type PlayerStats,
   STAT_FIELDS,
+  STAT_LABELS,
   STAT_SHORT_LABELS,
   type StatField,
 } from '../db/matches';
+import type { UserStatsAggregate } from '../db/users';
 
 /**
  * Per-stat chart maxima, rounded above the values seen in real captures:
@@ -57,7 +59,7 @@ function radarPolygonPoints(
   }).join(' ');
 }
 
-/** Styles for the radar chart; include once per page that renders it. */
+/** Styles for the radar chart and its dialogs; include once per page. */
 export const radarStyles = `
   .radar-layout { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
   .radar-chart { flex: 0 1 260px; width: 100%; height: auto; }
@@ -69,6 +71,12 @@ export const radarStyles = `
   .radar-data { fill: var(--kb-field-green); fill-opacity: 0.25; stroke: var(--kb-field-green); stroke-width: 2; }
   .radar-vertex { fill: var(--kb-field-green); }
   .radar-label { fill: var(--kb-fg-muted); font-size: 9px; font-weight: 600; }
+  .radar-dialog { background: var(--kb-medium-gray); color: var(--kb-pure-white); border: 1px solid var(--kb-border); border-radius: 12px; padding: 1.25rem 1.5rem; max-width: 34rem; width: calc(100% - 2rem); margin: auto; }
+  .radar-dialog::backdrop { background: rgba(0, 0, 0, 0.62); }
+  .radar-dialog h3 { margin-bottom: 0.25rem; }
+  .radar-total { color: var(--kb-fg-muted); margin-bottom: 1rem; }
+  .radar-meta { color: var(--kb-fg-muted); margin-bottom: 0.75rem; }
+  .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
 `;
 
 /**
@@ -143,3 +151,110 @@ export function PlayerRadarChart({ stats }: { stats: PlayerStats }) {
     </svg>
   );
 }
+
+/**
+ * Dialog with one player's history-averaged radar (or the empty-state
+ * message when the player has no recorded stats yet). The caller owns the
+ * trigger button (`data-dialog-target={dialogId}`) and includes
+ * `radarDialogScript` plus `radarStyles` on the page.
+ */
+export function UserStatsRadarDialog({
+  dialogId,
+  username,
+  aggregate,
+}: {
+  dialogId: string;
+  username: string;
+  aggregate?: UserStatsAggregate;
+}) {
+  const rounded = (value: number | null): string =>
+    value === null ? '—' : String(Math.round(value));
+  return (
+    <dialog
+      class="radar-dialog"
+      id={dialogId}
+      aria-label={`Radar de ${username}`}
+    >
+      <h3>Radar de {username}</h3>
+      {aggregate ? (
+        <>
+          <p class="radar-meta">
+            Promedio de {aggregate.matches} partido
+            {aggregate.matches === 1 ? '' : 's'}
+          </p>
+          {aggregate.scoreAverage !== null ? (
+            <p class="radar-meta">
+              Puntos totales (promedio):{' '}
+              <strong>{Math.round(aggregate.scoreAverage)}</strong>
+            </p>
+          ) : null}
+          <div class="radar-layout">
+            <PlayerRadarChart stats={aggregate.stats} />
+            <ul class="radar-values">
+              {STAT_FIELDS.map((field) => (
+                <li key={field}>
+                  <span>{STAT_LABELS[field]}</span>
+                  <strong>{rounded(aggregate.stats[field])}</strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      ) : (
+        <p>Todavía no se han registrado estadísticas para este jugador.</p>
+      )}
+      <div class="dialog-actions">
+        <button class="close-button" type="button" data-dialog-close>
+          Cerrar
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+/** Opens/closes radar dialogs from `[data-dialog-target]` triggers. */
+export const radarDialogScript = `(function () {
+  function openDialog(id) {
+    var dialog = document.getElementById(id);
+    if (!dialog) return;
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
+  }
+  function closeDialog(dialog) {
+    if (typeof dialog.close === 'function') {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
+  }
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-dialog-target]'),
+    function (trigger) {
+      trigger.addEventListener('click', function (event) {
+        event.preventDefault();
+        openDialog(trigger.getAttribute('data-dialog-target'));
+      });
+    },
+  );
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-dialog-close]'),
+    function (button) {
+      button.addEventListener('click', function () {
+        var dialog = button.closest('dialog');
+        if (!dialog) return;
+        closeDialog(dialog);
+      });
+    },
+  );
+  Array.prototype.forEach.call(
+    document.querySelectorAll('dialog.radar-dialog'),
+    function (dialog) {
+      dialog.addEventListener('click', function (event) {
+        if (event.target === dialog) closeDialog(dialog);
+      });
+    },
+  );
+})();`;

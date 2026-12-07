@@ -1,13 +1,32 @@
 import { Layout } from '../components/Layout';
+import {
+  radarDialogScript,
+  radarStyles,
+  UserStatsRadarDialog,
+} from '../components/PlayerRadar';
+import type { UserStatsAggregate } from '../db/users';
+import { useNonce } from '../lib/nonce';
 import type { SessionUser } from '../types';
 
 interface HomeProps {
   user?: SessionUser;
+  /**
+   * The signed-in user's own history-averaged stats, for the radar dialog
+   * in the history section. Only passed when a session is active; other
+   * users' stats are never sent to this page.
+   */
+  userStats?: UserStatsAggregate;
 }
 
-export function Home({ user }: HomeProps) {
+export function Home({ user, userStats }: HomeProps) {
+  const nonce = useNonce();
   return (
     <Layout user={user}>
+      <style nonce={nonce}>{`
+        .close-button { background: transparent; color: var(--kb-fg-muted); border: 1px solid var(--kb-border); border-radius: 4px; padding: 0.35rem 0.75rem; cursor: pointer; font: inherit; white-space: nowrap; }
+        .close-button:hover { color: var(--kb-pure-white); }
+        ${radarStyles}
+      `}</style>
       <div class="card">
         <h2>{user ? 'Bienvenido de nuevo' : 'Entra a la cancha'}</h2>
         <p>
@@ -51,6 +70,27 @@ export function Home({ user }: HomeProps) {
           Cada partido y cada sorteo quedan registrados para que las
           estadísticas hablen solas.
         </p>
+        {user ? (
+          <>
+            <a
+              class="cta-button"
+              href={`#home-radar-${user.id}`}
+              data-dialog-target={`home-radar-${user.id}`}
+              aria-haspopup="dialog"
+            >
+              Ver mi radar
+            </a>
+            <UserStatsRadarDialog
+              dialogId={`home-radar-${user.id}`}
+              username={user.username}
+              aggregate={userStats}
+            />
+            <script
+              nonce={nonce}
+              dangerouslySetInnerHTML={{ __html: radarDialogScript }}
+            />
+          </>
+        ) : null}
       </div>
     </Layout>
   );
