@@ -30,7 +30,7 @@ export function DrawListView({ draws, user }: DrawListViewProps) {
         </p>
         {draws.length === 0 ? (
           <p>
-            Todavía no hay sorteos registrados. ¡Sorteá los equipos de tu
+            Todavía no hay sorteos registrados. ¡Sortea los equipos de tu
             próximo partido!
           </p>
         ) : (

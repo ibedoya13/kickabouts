@@ -8,6 +8,8 @@ interface DrawFormViewProps {
   users: PlayerOption[];
   error?: string;
   user?: SessionUser;
+  /** Values from a failed submission, echoed back into the form. */
+  submitted?: { modality: string; players: number[] };
 }
 
 /** Players required by each coop modality, for the option hints. */
@@ -18,7 +20,12 @@ const MODALITY_OPTIONS: { value: DrawModality; players: number }[] = [
 ];
 
 /** Form to run a coop draw: modality and a single group of player checkboxes. */
-export function DrawFormView({ users, error, user }: DrawFormViewProps) {
+export function DrawFormView({
+  users,
+  error,
+  user,
+  submitted,
+}: DrawFormViewProps) {
   const nonce = useNonce();
   return (
     <Layout user={user}>
@@ -42,7 +49,11 @@ export function DrawFormView({ users, error, user }: DrawFormViewProps) {
             Modalidad
             <select name="modality" required>
               {MODALITY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
+                <option
+                  key={option.value}
+                  value={option.value}
+                  selected={submitted?.modality === option.value}
+                >
                   {option.value} (requiere {option.players} jugadores)
                 </option>
               ))}
@@ -52,7 +63,12 @@ export function DrawFormView({ users, error, user }: DrawFormViewProps) {
             <legend>Jugadores</legend>
             {users.map((player) => (
               <label key={player.id}>
-                <input type="checkbox" name="players" value={player.id} />
+                <input
+                  type="checkbox"
+                  name="players"
+                  value={player.id}
+                  checked={submitted?.players.includes(player.id) ?? false}
+                />
                 {player.username}
               </label>
             ))}

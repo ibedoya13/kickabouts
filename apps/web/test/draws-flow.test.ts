@@ -232,7 +232,13 @@ describe('POST /draws', () => {
       await cookieFor(creator),
     );
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('requiere 4 jugadores');
+    const body = await res.text();
+    expect(body).toContain('requiere 4 jugadores');
+    // The modality and the checked players survive the error re-render.
+    expect(body).toMatch(/<option value="2v2" selected/);
+    expect(body).toMatch(
+      new RegExp(`name="players" value="${creator.id}" checked`),
+    );
     expect(await countDraws()).toBe(0);
   });
 

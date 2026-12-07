@@ -12,9 +12,16 @@ async function renderProfilePage(
   user: SessionUser,
   error?: string,
   status: 200 | 400 = 200,
+  attemptedUsername?: string,
 ): Promise<Response> {
   c.status(status);
-  return c.render(<ProfileView user={user} error={error} />);
+  return c.render(
+    <ProfileView
+      user={user}
+      error={error}
+      attemptedUsername={attemptedUsername}
+    />,
+  );
 }
 
 export const profileRoutes = new Hono<AppEnv>();
@@ -46,9 +53,9 @@ profileRoutes.post('/perfil/username', verifyOrigin, requireUser, async (c) => {
     }
     const message =
       error.message === 'username already registered'
-        ? 'Ese nombre de usuario ya está en uso.'
+        ? 'El nombre de usuario ya está en uso.'
         : 'El nombre de usuario debe tener entre 3 y 16 caracteres, solo letras, números, guiones y guiones bajos.';
-    return renderProfilePage(c, user, message, 400);
+    return renderProfilePage(c, user, message, 400, username);
   }
 
   return c.redirect('/perfil');

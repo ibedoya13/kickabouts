@@ -5,10 +5,16 @@ import type { SessionUser } from '../types';
 interface ProfileViewProps {
   user: SessionUser;
   error?: string;
+  /** Username typed in a failed submission, echoed back into the input. */
+  attemptedUsername?: string;
 }
 
 /** Player profile: shows the game username and lets the player change it. */
-export function ProfileView({ user, error }: ProfileViewProps) {
+export function ProfileView({
+  user,
+  error,
+  attemptedUsername,
+}: ProfileViewProps) {
   const nonce = useNonce();
   return (
     <Layout user={user}>
@@ -32,7 +38,7 @@ export function ProfileView({ user, error }: ProfileViewProps) {
             <input
               name="username"
               type="text"
-              value={user.username}
+              value={attemptedUsername ?? user.username}
               minlength={3}
               maxlength={16}
               pattern="[A-Za-z0-9_-]+"

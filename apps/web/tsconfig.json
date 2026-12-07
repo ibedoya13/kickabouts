@@ -22,5 +22,5 @@
     "test/**/*.ts",
     "worker-configuration.d.ts"
   ],
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["node_modules", "dist", "src/client"]
 }

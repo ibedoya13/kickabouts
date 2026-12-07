@@ -12,19 +12,40 @@ export interface MatchFormPresets {
   drawId: number;
 }
 
+/**
+ * Values submitted by the user, echoed back into the form when a validation
+ * error re-renders it, so nothing typed is lost.
+ */
+export interface MatchFormValues {
+  vsOnline: boolean;
+  modality: string;
+  teamA: number[];
+  teamB: number[];
+  playerScores: Record<number, string>;
+  scoreTeamA: string;
+  scoreTeamB: string;
+  penaltiesTeamA: string;
+  penaltiesTeamB: string;
+  playedAt: string;
+}
+
 interface MatchFormViewProps {
   users: PlayerOption[];
   error?: string;
   user?: SessionUser;
   presets?: MatchFormPresets;
+  /** Values from a failed submission, taking precedence over presets. */
+  submitted?: MatchFormValues;
 }
 
 /**
- * Dependency-free script that hides the team B picker while the 'Rivales en
- * línea' radio is selected (anonymous rivals have no registered players).
+ * Dependency-free script for the match form: hides the team B picker while
+ * the 'Rivales en línea' radio is selected (anonymous rivals have no
+ * registered players), and marks the penalties inputs as required while the
+ * score is a draw (the server rejects a draw without penalties).
  * Uses the RadioNodeList value API so the markup stays clean.
  */
-const rivalsToggleScript = `(function () {
+const matchFormScript = `(function () {
   var form = document.querySelector('form[action="/matches"]');
   if (!form) return;
   var teamB = form.querySelector('[data-team-b]');
@@ -32,12 +53,27 @@ const rivalsToggleScript = `(function () {
   if (rivals && !rivals.value) {
     rivals.value = '0';
   }
+  var scoreA = form.elements.score_team_a;
+  var scoreB = form.elements.score_team_b;
+  var penA = form.elements.penalties_team_a;
+  var penB = form.elements.penalties_team_b;
+  var hint = document.getElementById('penalties-hint');
+  function syncPenalties() {
+    var tie = !!scoreA && !!scoreB && scoreA.value !== '' && scoreA.value === scoreB.value;
+    if (penA) penA.required = tie;
+    if (penB) penB.required = tie;
+    if (hint) hint.hidden = !tie;
+  }
   function sync() {
     var online = !!rivals && rivals.value === '1';
     if (teamB) teamB.hidden = online;
+    syncPenalties();
   }
   Array.prototype.forEach.call(rivals, function (radio) {
     radio.addEventListener('change', sync);
+  });
+  [scoreA, scoreB].forEach(function (input) {
+    if (input) input.addEventListener('input', syncPenalties);
   });
   sync();
 })();`;
@@ -48,9 +84,14 @@ export function MatchFormView({
   error,
   user,
   presets,
+  submitted,
 }: MatchFormViewProps) {
   const nonce = useNonce();
   const today = new Date().toISOString().slice(0, 10);
+  const vsOnline = submitted?.vsOnline ?? false;
+  const modality = submitted?.modality ?? presets?.modality;
+  const teamAValues = submitted?.teamA ?? presets?.teamA ?? [];
+  const teamBValues = submitted?.teamB ?? presets?.teamB ?? [];
   return (
     <Layout user={user}>
       <style nonce={nonce}>{`
@@ -84,7 +125,7 @@ export function MatchFormView({
                 type="radio"
                 name="vs_online"
                 value="0"
-                checked={presets === undefined}
+                checked={submitted ? !vsOnline : presets === undefined}
               />
               Jugadores registrados
             </label>
@@ -93,6 +134,7 @@ export function MatchFormView({
                 type="radio"
                 name="vs_online"
                 value="1"
+                checked={vsOnline}
                 disabled={presets !== undefined}
               />
               Rivales en línea
@@ -101,14 +143,16 @@ export function MatchFormView({
           <label class="field">
             Modalidad
             <select name="modality" required>
-              <option value="1v1">1v1</option>
-              <option value="2v2" selected={presets?.modality === '2v2'}>
+              <option value="1v1" selected={modality === '1v1'}>
+                1v1
+              </option>
+              <option value="2v2" selected={modality === '2v2'}>
                 2v2
               </option>
-              <option value="2v3" selected={presets?.modality === '2v3'}>
+              <option value="2v3" selected={modality === '2v3'}>
                 2v3
               </option>
-              <option value="3v3" selected={presets?.modality === '3v3'}>
+              <option value="3v3" selected={modality === '3v3'}>
                 3v3
               </option>
             </select>
@@ -121,13 +165,14 @@ export function MatchFormView({
                   type="checkbox"
                   name="team_a"
                   value={user.id}
-                  checked={presets?.teamA.includes(user.id) ?? false}
+                  checked={teamAValues.includes(user.id)}
                 />
                 {user.username}
                 <input
                   class="player-score"
                   type="number"
                   name={`score_${user.id}`}
+                  value={submitted?.playerScores[user.id] ?? ''}
                   placeholder="Puntos"
                   min="0"
                   step="1"
@@ -149,13 +194,14 @@ export function MatchFormView({
                   type="checkbox"
                   name="team_b"
                   value={user.id}
-                  checked={presets?.teamB.includes(user.id) ?? false}
+                  checked={teamBValues.includes(user.id)}
                 />
                 {user.username}
                 <input
                   class="player-score"
                   type="number"
                   name={`score_${user.id}`}
+                  value={submitted?.playerScores[user.id] ?? ''}
                   placeholder="Puntos"
                   min="0"
                   step="1"
@@ -167,23 +213,54 @@ export function MatchFormView({
           </fieldset>
           <label class="field">
             Goles Equipo A
-            <input name="score_team_a" type="number" min="0" required />
+            <input
+              name="score_team_a"
+              type="number"
+              min="0"
+              required
+              value={submitted?.scoreTeamA ?? ''}
+            />
           </label>
           <label class="field">
             Goles Equipo B
-            <input name="score_team_b" type="number" min="0" required />
+            <input
+              name="score_team_b"
+              type="number"
+              min="0"
+              required
+              value={submitted?.scoreTeamB ?? ''}
+            />
           </label>
+          <p class="team-hint" id="penalties-hint" hidden>
+            En caso de empate, los penales son obligatorios y deben ser
+            distintos.
+          </p>
           <label class="field">
             Penales Equipo A (opcional)
-            <input name="penalties_team_a" type="number" min="0" />
+            <input
+              name="penalties_team_a"
+              type="number"
+              min="0"
+              value={submitted?.penaltiesTeamA ?? ''}
+            />
           </label>
           <label class="field">
             Penales Equipo B (opcional)
-            <input name="penalties_team_b" type="number" min="0" />
+            <input
+              name="penalties_team_b"
+              type="number"
+              min="0"
+              value={submitted?.penaltiesTeamB ?? ''}
+            />
           </label>
           <label class="field">
             Fecha del partido
-            <input name="played_at" type="date" value={today} required />
+            <input
+              name="played_at"
+              type="date"
+              value={submitted?.playedAt || today}
+              required
+            />
           </label>
           <button class="submit-button" type="submit">
             Guardar partido
@@ -191,7 +268,7 @@ export function MatchFormView({
         </form>
         <script
           nonce={nonce}
-          dangerouslySetInnerHTML={{ __html: rivalsToggleScript }}
+          dangerouslySetInnerHTML={{ __html: matchFormScript }}
         />
       </div>
     </Layout>

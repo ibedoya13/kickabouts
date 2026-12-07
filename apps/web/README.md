@@ -72,20 +72,19 @@ defensiva, pases y drible) además de sus puntos totales.
 
 - **Manual**: en la página del partido, el admin o el creador del partido
   rellena los números de cada jugador.
-- **Desde una captura**: el mismo formulario sube una captura de pantalla y
-  la API OCR (en `apps/ocr-api`, desplegada en Cloud Run) extrae los valores.
-  Los jugadores se emparejan por **username**, nunca por la posición de la
-  columna: en la captura la columna propia puede ir en medio.
+- **Desde una captura**: el mismo formulario procesa la captura en el
+  navegador (OCR con `runonweb/ocr` más las reglas de extracción de
+  `apps/ocr-api`) para completar los valores. Los jugadores se emparejan por
+  **username**, nunca por la posición de la columna: en la captura la columna
+  propia puede ir en medio.
 
 La actualización sólo toca las estadísticas: nunca modifica el resultado, los
 penales ni la fecha del partido. Un valor que llegue vacío conserva el que ya
 estaba guardado.
 
-La API OCR recibe el listado de participantes del partido como _roster_, para
-que ajuste las lecturas a la grafía exacta con la que está registrado cada
-jugador (el modelo confunde `0`/`O` e `l`/`I`).
-
-Ver `docs/ocr-integration.md` en la raíz del repositorio.
+La extracción en el navegador recibe el listado de participantes del partido
+como _roster_, para que ajuste las lecturas a la grafía exacta con la que está
+registrado cada jugador (el modelo confunde `0`/`O` e `l`/`I`).
 
 ## Estructura
 
@@ -96,7 +95,7 @@ src/
   components/atoms/  # Componentes base de UI
   views/             # Vistas SSR
   db/matches.ts      # Partidos, participantes y estadísticas
-  lib/ocr.ts         # Cliente de la API de OCR
+  lib/ocr.ts         # Tipos y validación de la extracción en el navegador
 migrations/          # Migraciones D1
 test/                # Tests con vitest-pool-workers
 ```

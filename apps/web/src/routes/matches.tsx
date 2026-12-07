@@ -18,45 +18,25 @@ import {
 } from '../db/matches';
 import { listPlayerOptions } from '../db/users';
 import {
-  extractPlayers,
-  isLocalOcrUrl,
   matchPlayersByUsername,
-  OcrApiError,
   type OcrPlayer,
+  parseExtractedPlayersJson,
 } from '../lib/ocr';
-import { getRunInvokerToken } from '../lib/gcpToken';
 import { parseId } from '../lib/parseId';
-import { consumeRateLimit } from '../lib/rateLimit';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
 import { MatchDetailView } from '../views/MatchDetailView';
-import { type MatchFormPresets, MatchFormView } from '../views/MatchFormView';
+import {
+  type MatchFormPresets,
+  type MatchFormValues,
+  MatchFormView,
+} from '../views/MatchFormView';
 import { MatchListView } from '../views/MatchListView';
 
 function isModality(value: string): value is Modality {
   return (
     value === '1v1' || value === '2v2' || value === '2v3' || value === '3v3'
   );
-}
-
-/**
- * Caps for the OCR extraction, the only metered operation in the app.
- *
- * The budget is sized for real use: a squad of six playing a few matches in an
- * evening. They are a first line of defence in front of the hard limit, which
- * is Cloud Run's `--max-instances 1`: however many requests slip through, only
- * one instance can ever be running.
- */
-const OCR_RATE_LIMIT = 8; // extractions per user...
-const OCR_RATE_WINDOW_SECONDS = 600; // ...every 10 minutes
-const OCR_DAILY_LIMIT = 100; // extractions for the whole app per day
-
-/** Human-readable wait for a rate-limited user. */
-function formatWait(seconds: number): string {
-  if (seconds <= 60) {
-    return `${seconds} s`;
-  }
-  return `${Math.ceil(seconds / 60)} min`;
 }
 
 /** Translates a createMatch ValidationError into a Spanish message. */
@@ -94,7 +74,7 @@ function toSpanishMessage(error: ValidationError): string {
   if (/FOREIGN KEY/i.test(error.message)) {
     return 'Alguno de los jugadores o el creador del partido no existe.';
   }
-  return 'No se pudo registrar el partido. Revisá los datos e intentá de nuevo.';
+  return 'No se pudo registrar el partido. Revisa los datos e inténtalo de nuevo.';
 }
 
 /** Renders the match form, optionally with an error message and status. */
@@ -104,12 +84,59 @@ async function renderMatchForm(
   error?: string,
   status: 200 | 400 = 200,
   presets?: MatchFormPresets,
+  submitted?: MatchFormValues,
 ): Promise<Response> {
   const users = await listPlayerOptions(c.env.DB);
   c.status(status);
   return c.render(
-    <MatchFormView users={users} error={error} user={user} presets={presets} />,
+    <MatchFormView
+      users={users}
+      error={error}
+      user={user}
+      presets={presets}
+      submitted={submitted}
+    />,
   );
+}
+
+/**
+ * Echoes a failed match submission back into the form values, so a
+ * validation error re-renders everything the user typed instead of a
+ * blank form. Player scores share the `score_<userId>` name across both
+ * teams; the first occurrence wins, mirroring how the handler reads them.
+ */
+function submittedMatchFormValues(
+  formData: FormData,
+  vsOnline: boolean,
+  teamA: number[],
+  teamB: number[],
+): MatchFormValues {
+  const playerScores: Record<number, string> = {};
+  for (const [name, value] of formData.entries()) {
+    const match = /^score_(\d+)$/.exec(name);
+    if (match && typeof value === 'string') {
+      const userId = Number(match[1]);
+      if (!(userId in playerScores)) {
+        playerScores[userId] = value;
+      }
+    }
+  }
+  const text = (name: string): string => {
+    const value = formData.get(name);
+    return typeof value === 'string' ? value : '';
+  };
+  return {
+    vsOnline,
+    modality: text('modality'),
+    teamA,
+    teamB,
+    playerScores,
+    scoreTeamA: text('score_team_a'),
+    scoreTeamB: text('score_team_b'),
+    penaltiesTeamA: text('penalties_team_a'),
+    penaltiesTeamB: text('penalties_team_b'),
+    playedAt: text('played_at'),
+  };
 }
 
 /** Parses an integer from a form field; null when absent or malformed. */
@@ -198,7 +225,9 @@ async function renderMatchDetail(
   options: {
     error?: string;
     notice?: string;
-    status?: 200 | 400 | 404 | 500;
+    status?: 200 | 400 | 403 | 404 | 500;
+    /** Raw manual-stats values from a failed submission, echoed into the form. */
+    statsSubmitted?: Record<number, Record<string, string>>;
   } = {},
 ): Promise<Response> {
   const match = await getMatch(c.env.DB, matchId);
@@ -208,7 +237,7 @@ async function renderMatchDetail(
       <Layout user={c.get('user')}>
         <div class="card">
           <h2>Partido no encontrado</h2>
-          <p>El partido que buscás no existe o fue eliminado.</p>
+          <p>El partido que buscas no existe o fue eliminado.</p>
           <a href="/matches">Volver al historial</a>
         </div>
       </Layout>,
@@ -232,8 +261,36 @@ async function renderMatchDetail(
       canEdit={canEdit}
       error={options.error}
       notice={options.notice}
+      statsSubmitted={options.statsSubmitted}
     />,
   );
+}
+
+/**
+ * Echoes the raw manual-stats submission back into the form values, so a
+ * parse error does not discard everything the user typed. Values stay raw
+ * strings (even the invalid one) so it can be corrected in place.
+ */
+function submittedStatsValues(
+  formData: FormData,
+  participants: ParticipantUser[],
+): Record<number, Record<string, string>> {
+  const submitted: Record<number, Record<string, string>> = {};
+  for (const participant of participants) {
+    const values: Record<string, string> = {};
+    for (const field of STAT_FIELDS) {
+      const value = formData.get(`stat_${participant.userId}_${field}`);
+      if (typeof value === 'string' && value.trim() !== '') {
+        values[field] = value;
+      }
+    }
+    const score = formData.get(`score_${participant.userId}`);
+    if (typeof score === 'string' && score.trim() !== '') {
+      values.score = score;
+    }
+    submitted[participant.userId] = values;
+  }
+  return submitted;
 }
 
 export const matchesRoutes = new Hono<AppEnv>();
@@ -271,6 +328,18 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
 
   const formData = await c.req.raw.formData();
 
+  // Parsed up front so every error render below can echo the submission
+  // back into the form instead of presenting a blank one.
+  const vsOnline = formData.get('vs_online') === '1';
+  const teamAIds = parseParticipantIds(formData.getAll('team_a'));
+  const teamBIds = parseParticipantIds(formData.getAll('team_b'));
+  const submitted = submittedMatchFormValues(
+    formData,
+    vsOnline,
+    teamAIds,
+    teamBIds,
+  );
+
   const modality = formData.get('modality');
   if (typeof modality !== 'string' || !isModality(modality)) {
     return renderMatchForm(
@@ -278,13 +347,22 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
       user,
       'La modalidad seleccionada no es válida.',
       400,
+      undefined,
+      submitted,
     );
   }
 
   const scoreTeamA = parseInteger(formData.get('score_team_a'));
   const scoreTeamB = parseInteger(formData.get('score_team_b'));
   if (scoreTeamA === null || scoreTeamB === null) {
-    return renderMatchForm(c, user, 'Ingresá los goles de ambos equipos.', 400);
+    return renderMatchForm(
+      c,
+      user,
+      'Ingresa los goles de ambos equipos.',
+      400,
+      undefined,
+      submitted,
+    );
   }
 
   const penaltiesTeamA = parseInteger(formData.get('penalties_team_a'));
@@ -298,8 +376,6 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
 
   // Online rivals: team B is anonymous, so only team_a checkboxes (and their
   // scores) are parsed; any stale team_b value from the browser is ignored.
-  const vsOnline = formData.get('vs_online') === '1';
-  const teamAIds = parseParticipantIds(formData.getAll('team_a'));
   const participants = vsOnline
     ? teamAIds.map((userId) => ({
         userId,
@@ -312,7 +388,7 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
           team: 'a' as const,
           score: parseInteger(formData.get(`score_${userId}`)),
         })),
-        ...parseParticipantIds(formData.getAll('team_b')).map((userId) => ({
+        ...teamBIds.map((userId) => ({
           userId,
           team: 'b' as const,
           score: parseInteger(formData.get(`score_${userId}`)),
@@ -336,7 +412,14 @@ matchesRoutes.post('/matches', verifyOrigin, requireUser, async (c) => {
     if (!(error instanceof ValidationError)) {
       throw error;
     }
-    return renderMatchForm(c, user, toSpanishMessage(error), 400);
+    return renderMatchForm(
+      c,
+      user,
+      toSpanishMessage(error),
+      400,
+      undefined,
+      submitted,
+    );
   }
 });
 
@@ -356,25 +439,32 @@ matchesRoutes.post(
 
     const id = parseId(c.req.param('id'));
     if (id === null) {
-      return c.text('Partido no encontrado', 404);
+      return renderMatchDetail(c, 0, { status: 404 });
     }
     const match = await getMatch(c.env.DB, id);
     if (!match) {
-      return c.text('Partido no encontrado', 404);
+      return renderMatchDetail(c, id, { status: 404 });
     }
     if (user.role !== 'admin' && user.id !== match.createdBy) {
-      return c.text('Acceso denegado', 403);
+      return renderMatchDetail(c, id, {
+        error: 'Acceso denegado',
+        status: 403,
+      });
     }
 
     const participants = [...match.teamA, ...match.teamB];
     const formData = await c.req.raw.formData();
     const { inputs, error } = parseStatsForm(formData, participants);
     if (error) {
-      return renderMatchDetail(c, id, { error, status: 400 });
+      return renderMatchDetail(c, id, {
+        error,
+        status: 400,
+        statsSubmitted: submittedStatsValues(formData, participants),
+      });
     }
     if (inputs.length === 0) {
       return renderMatchDetail(c, id, {
-        error: 'Ingresá al menos una estadística para guardar.',
+        error: 'Ingresa al menos una estadística para guardar.',
         status: 400,
       });
     }
@@ -395,18 +485,55 @@ matchesRoutes.post(
   },
 );
 
+/** Display name of an extracted column that matched no participant. */
+function unmatchedName(player: OcrPlayer): string {
+  return player.username ?? player.team_name ?? 'desconocido';
+}
+
 /**
- * Stats update through the OCR API: the admin uploads a screenshot of the
- * Team Evaluation screen and the extracted values are stored.
+ * Persists extracted players against the match participants, matched by
+ * username (never by position: the own team can appear in the middle of a
+ * capture).
  *
- * The columns are matched to the participants by username, never by position:
- * the own team can appear in the middle of the capture.
- *
- * This is the only route in the app that spends money per request (Cloud Run
- * CPU time), so it is also the only one with a per-user and a global cap.
+ * Returns how many participants were updated and the columns that matched
+ * nobody (online rivals, or a name the roster did not recognize).
+ */
+async function applyExtractedPlayers(
+  c: Context<AppEnv>,
+  matchId: number,
+  participants: ParticipantUser[],
+  players: OcrPlayer[],
+): Promise<{ updated: number; unmatched: OcrPlayer[] }> {
+  const { matched, unmatched } = matchPlayersByUsername(participants, players);
+  if (matched.length === 0) {
+    return { updated: 0, unmatched };
+  }
+  const inputs: ParticipantStatsInput[] = matched.map(
+    ({ participant, player }) => ({
+      userId: participant.userId,
+      stats: {
+        offensivePositioning: player.stats.offensive_positioning,
+        shooting: player.stats.shooting,
+        dueling: player.stats.dueling,
+        defensivePositioning: player.stats.defensive_positioning,
+        passing: player.stats.passing,
+        dribbling: player.stats.dribbling,
+      },
+      score: player.total_points,
+    }),
+  );
+  await updateParticipantStats(c.env.DB, matchId, inputs);
+  return { updated: matched.length, unmatched };
+}
+
+/**
+ * Stats update from a browser-side extraction: the client ran the OCR
+ * and the extraction locally (runonweb/ocr + lib/ocrExtraction.ts) and posts
+ * the resulting players as JSON; this route only validates and persists them.
+ * Authentication and edit permission match the manual stats route.
  */
 matchesRoutes.post(
-  '/matches/:id/stats/extract',
+  '/matches/:id/stats/extract-json',
   verifyOrigin,
   requireUser,
   async (c) => {
@@ -427,164 +554,40 @@ matchesRoutes.post(
       return c.text('Acceso denegado', 403);
     }
 
-    const baseUrl = c.env.OCR_API_URL;
-    const apiKey = c.env.OCR_API_KEY;
-    // Fail closed: a remote API called without its key would be rejected
-    // anyway, and a deployment that reaches that point is misconfigured.
-    // Local development is the exception (the API runs without a key there).
-    if (!baseUrl || (!apiKey && !isLocalOcrUrl(baseUrl))) {
-      console.error(
-        'OCR API is not configured: OCR_API_URL and OCR_API_KEY are required',
+    const body: unknown = await c.req.json().catch(() => null);
+    const players = parseExtractedPlayersJson(body);
+    if (players === null) {
+      return c.text(
+        'La extracción enviada por el navegador no es válida.',
+        400,
       );
-      return renderMatchDetail(c, id, {
-        error:
-          'La extracción desde captura no está configurada en este entorno.',
-        status: 500,
-      });
     }
-
-    // A private Cloud Run service is protected by IAM: the Worker proves its
-    // identity with a short-lived token instead of being reachable by anyone
-    // who learns the shared secret.
-    let bearerToken: string | undefined;
-    if (c.env.OCR_GCP_SERVICE_ACCOUNT) {
-      try {
-        // The audience is the service URL: Cloud Run only accepts a token
-        // minted for that exact audience.
-        bearerToken = await getRunInvokerToken(
-          c.env.OCR_GCP_SERVICE_ACCOUNT,
-          baseUrl.replace(/\/$/, ''),
-        );
-      } catch (error) {
-        console.error(
-          `Could not authenticate against the OCR service: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        return renderMatchDetail(c, id, {
-          error:
-            'No se pudo autenticar contra la API de OCR. Intentá de nuevo en unos minutos.',
-          status: 500,
-        });
-      }
-    }
-
-    // Counted before the body is read: an upload that is not going to be
-    // processed must not cost the Worker a parse either.
-    const daily = await consumeRateLimit(
-      c.env.SESSIONS,
-      'ocr-day',
-      'all',
-      OCR_DAILY_LIMIT,
-      86_400,
-    );
-    if (!daily.allowed) {
-      return renderMatchDetail(c, id, {
-        error: 'Se alcanzó el límite de extracciones por hoy. Probá mañana.',
-        status: 400,
-      });
-    }
-    const userWindow = await consumeRateLimit(
-      c.env.SESSIONS,
-      'ocr-rate',
-      String(user.id),
-      OCR_RATE_LIMIT,
-      OCR_RATE_WINDOW_SECONDS,
-    );
-    if (!userWindow.allowed) {
-      return renderMatchDetail(c, id, {
-        error: `Hiciste demasiadas extracciones seguidas. Probá de nuevo en ${formatWait(
-          userWindow.retryAfterSeconds,
-        )}.`,
-        status: 400,
-      });
-    }
-
-    const formData = await c.req.raw.formData();
-    const file = formData.get('file');
-    if (!(file instanceof File) || file.size === 0) {
-      return renderMatchDetail(c, id, {
-        error: 'Subí una captura de pantalla para extraer las estadísticas.',
-        status: 400,
-      });
+    if (players.length === 0) {
+      return c.text(
+        'La captura no contiene columnas de jugadores legibles.',
+        400,
+      );
     }
 
     const participants = [...match.teamA, ...match.teamB];
-
-    let players: OcrPlayer[];
-    try {
-      players = await extractPlayers(
-        { baseUrl, apiKey, bearerToken },
-        file,
-        file.name,
-        // The registered usernames are the source of truth: the API snaps
-        // the OCR readings to these spellings.
-        participants.map((participant) => participant.username),
-      );
-    } catch (error) {
-      if (error instanceof OcrApiError) {
-        return renderMatchDetail(c, id, {
-          error: error.message,
-          status: 400,
-        });
-      }
-      throw error;
-    }
-
-    if (players.length === 0) {
-      return renderMatchDetail(c, id, {
-        error: 'La captura no contiene columnas de jugadores legibles.',
-        status: 400,
-      });
-    }
-
-    const { matched, unmatched } = matchPlayersByUsername(
+    const { updated, unmatched } = await applyExtractedPlayers(
+      c,
+      id,
       participants,
       players,
     );
-    if (matched.length === 0) {
-      const names = players
-        .map((player) => player.username ?? player.team_name ?? 'desconocido')
-        .join(', ');
-      return renderMatchDetail(c, id, {
-        error: `No se encontró ningún jugador del partido en la captura (${names}).`,
-        status: 400,
-      });
-    }
-
-    const inputs: ParticipantStatsInput[] = matched.map(
-      ({ participant, player }) => ({
-        userId: participant.userId,
-        stats: {
-          offensivePositioning: player.stats.offensive_positioning,
-          shooting: player.stats.shooting,
-          dueling: player.stats.dueling,
-          defensivePositioning: player.stats.defensive_positioning,
-          passing: player.stats.passing,
-          dribbling: player.stats.dribbling,
-        },
-        score: player.total_points,
-      }),
-    );
-
-    await updateParticipantStats(c.env.DB, id, inputs);
-
-    const parts = [
-      `Se actualizaron las estadísticas de ${matched.length} jugador${
-        matched.length === 1 ? '' : 'es'
-      }.`,
-    ];
-    if (unmatched.length > 0) {
-      const names = unmatched
-        .map((player) => player.username ?? player.team_name ?? 'desconocido')
-        .join(', ');
-      parts.push(
-        `Se ignoraron ${unmatched.length} columna${
-          unmatched.length === 1 ? '' : 's'
-        } que no corresponden a jugadores del partido (${names}).`,
+    if (updated === 0) {
+      const names = players.map(unmatchedName).join(', ');
+      return c.text(
+        `No se encontró ningún jugador del partido en la captura (${names}).`,
+        400,
       );
     }
-    return renderMatchDetail(c, id, { notice: parts.join(' ') });
+
+    return c.json({
+      updated,
+      unmatched: unmatched.map(unmatchedName),
+    });
   },
 );
 

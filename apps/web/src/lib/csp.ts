@@ -20,9 +20,21 @@ export function cspNonce(c: Context<AppEnv>): string {
 /**
  * Content-Security-Policy for the app.
  *
- * The app is fully self-hosted: no third-party scripts, fonts, images or
- * connections. Only inline styles and one inline script are used, both
- * carrying the per-request nonce.
+ * The app is self-hosted, with one exception: the browser OCR flow
+ * (src/client/browserOcr.ts, POC) loads the PP-OCRv6 weights from Hugging
+ * Face and the ONNX Runtime WASM glue from jsDelivr (paths hardcoded by
+ * runonweb/ocr). The allowances below are exactly what that flow needs,
+ * verified against a real browser run:
+ *
+ * - script-src https://cdn.jsdelivr.net: the ORT WASM glue module is
+ *   imported from the CDN; 'wasm-unsafe-eval' permits compiling the .wasm
+ *   binary (it does NOT permit eval() of JavaScript text).
+ * - connect-src huggingface.co / *.huggingface.co / *.hf.co: the weights
+ *   download, including HF's redirect to the regional CDN (us.aws.cdn.hf.co
+ *   and siblings), plus the ORT .wasm fetch from jsDelivr.
+ * - worker-src blob: ONNX Runtime may spawn a worker from a blob URL.
+ *
+ * Everything else stays 'self' with per-request nonces for inline blocks.
  */
 export const contentSecurityPolicy = {
   defaultSrc: ["'self'"],
@@ -32,9 +44,21 @@ export const contentSecurityPolicy = {
   formAction: ["'self'"],
   // NONCE is a CSP option handler: it returns the value already quoted,
   // ready for the header.
-  scriptSrc: ["'self'", NONCE],
+  scriptSrc: [
+    "'self'",
+    NONCE,
+    "'wasm-unsafe-eval'",
+    'https://cdn.jsdelivr.net',
+  ],
   styleSrc: ["'self'", NONCE],
   imgSrc: ["'self'", 'data:'],
-  connectSrc: ["'self'"],
+  connectSrc: [
+    "'self'",
+    'https://huggingface.co',
+    'https://*.huggingface.co',
+    'https://*.hf.co',
+    'https://cdn.jsdelivr.net',
+  ],
+  workerSrc: ["'self'", 'blob:'],
   fontSrc: ["'self'"],
 };

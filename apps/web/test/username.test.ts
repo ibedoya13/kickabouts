@@ -199,6 +199,8 @@ describe('POST /perfil/username', () => {
     expect(res.status).toBe(400);
     const body = await res.text();
     expect(body).toContain('ya está en uso');
+    // The attempted username stays in the input for correction.
+    expect(body).toMatch(/name="username"[^>]*value="nuevoAlias"/);
 
     const row = await testEnv.DB.prepare(
       'SELECT username FROM users WHERE id = ?1',

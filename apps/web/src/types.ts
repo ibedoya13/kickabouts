@@ -3,15 +3,6 @@
 export type Bindings = Env & {
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
-  /** Base URL of the screenshot OCR API (Cloud Run in production). */
-  OCR_API_URL: string;
-  /** Shared secret for the OCR API; empty when the service is private (IAM). */
-  OCR_API_KEY?: string;
-  /**
-   * Google service account key (JSON) used to call a private OCR service.
-   * Stored as a Worker secret; it is only used to mint short-lived tokens.
-   */
-  OCR_GCP_SERVICE_ACCOUNT?: string;
 };
 
 export type AppEnv = { Bindings: Bindings } & {

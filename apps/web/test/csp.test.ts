@@ -69,9 +69,23 @@ describe('Content-Security-Policy', () => {
     const res = await SELF.fetch('https://example.com/');
     const csp = res.headers.get('content-security-policy') ?? '';
 
-    // No bare 'unsafe-inline' anywhere in the policy.
+    // No bare 'unsafe-inline' anywhere in the policy, and no bare
+    // 'unsafe-eval': the only eval allowance is 'wasm-unsafe-eval' (compile
+    // the ONNX .wasm binary), which still forbids evaluating JS text.
     expect(csp).not.toContain('unsafe-inline');
-    expect(csp).not.toContain('unsafe-eval');
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).toContain("'wasm-unsafe-eval'");
+  });
+
+  it('allows the browser OCR hosts: HF weights and the jsDelivr ORT glue', async () => {
+    const res = await SELF.fetch('https://example.com/');
+    const csp = res.headers.get('content-security-policy') ?? '';
+
+    expect(csp).toContain('https://huggingface.co');
+    expect(csp).toContain('https://*.hf.co');
+    expect(csp).toContain('https://cdn.jsdelivr.net');
+    expect(csp).toContain('worker-src');
+    expect(csp).toContain('blob:');
   });
 
   it('carries a nonce in the policy and in the inline style tags', async () => {
