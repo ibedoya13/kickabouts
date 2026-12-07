@@ -1,3 +1,5 @@
+import type { PlayerStats } from './matches';
+
 export class ValidationError extends Error {}
 
 /**
@@ -67,6 +69,82 @@ export async function listUsers(db: D1Database): Promise<UserRow[]> {
     .prepare(`SELECT ${USER_COLUMNS} FROM users ORDER BY id`)
     .all<UserDbRow>();
   return (results ?? []).map(toUserRow);
+}
+
+/**
+ * Per-player stats aggregated over their whole match history: each stat is
+ * averaged over the participations where it is stored, and `matches` counts
+ * the participations with at least one stat recorded. Players without any
+ * recorded stat are absent from the map.
+ */
+export interface UserStatsAggregate {
+  matches: number;
+  /** Per-stat averages (floats); null for a stat never recorded. */
+  stats: PlayerStats;
+  /** Average total points (score), or null when never recorded. */
+  scoreAverage: number | null;
+}
+
+/** Raw aggregate shape returned by D1 for one player. */
+interface StatsAggregateRow {
+  user_id: number;
+  matches: number;
+  offensivePositioning: number | null;
+  shooting: number | null;
+  dueling: number | null;
+  defensivePositioning: number | null;
+  passing: number | null;
+  dribbling: number | null;
+  scoreAverage: number | null;
+}
+
+const ANY_STAT_RECORDED = [
+  'offensive_positioning',
+  'shooting',
+  'dueling',
+  'defensive_positioning',
+  'passing',
+  'dribbling',
+]
+  .map((column) => `${column} IS NOT NULL`)
+  .join(' OR ');
+
+/** Aggregated stats per player over their match history, keyed by user id. */
+export async function listUserStatsAggregates(
+  db: D1Database,
+): Promise<Record<number, UserStatsAggregate>> {
+  const { results } = await db
+    .prepare(
+      `SELECT user_id,
+         COUNT(*) AS matches,
+         AVG(offensive_positioning) AS offensivePositioning,
+         AVG(shooting) AS shooting,
+         AVG(dueling) AS dueling,
+         AVG(defensive_positioning) AS defensivePositioning,
+         AVG(passing) AS passing,
+         AVG(dribbling) AS dribbling,
+         AVG(score) AS scoreAverage
+       FROM match_participants
+       WHERE ${ANY_STAT_RECORDED}
+       GROUP BY user_id`,
+    )
+    .all<StatsAggregateRow>();
+  const aggregates: Record<number, UserStatsAggregate> = {};
+  for (const row of results ?? []) {
+    aggregates[row.user_id] = {
+      matches: row.matches,
+      stats: {
+        offensivePositioning: row.offensivePositioning,
+        shooting: row.shooting,
+        dueling: row.dueling,
+        defensivePositioning: row.defensivePositioning,
+        passing: row.passing,
+        dribbling: row.dribbling,
+      },
+      scoreAverage: row.scoreAverage,
+    };
+  }
+  return aggregates;
 }
 
 /**

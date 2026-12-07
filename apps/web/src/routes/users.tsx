@@ -5,6 +5,7 @@ import {
   createUser,
   deactivateUser,
   isValidUsername,
+  listUserStatsAggregates,
   listUsers,
   updateUsername,
   ValidationError,
@@ -26,6 +27,7 @@ async function renderUsersPage(
   usernameAttempts?: Record<number, string>,
 ): Promise<Response> {
   const users = await listUsers(c.env.DB);
+  const statsByUser = await listUserStatsAggregates(c.env.DB);
   c.status(status);
   return c.render(
     <UsersView
@@ -34,6 +36,7 @@ async function renderUsersPage(
       user={user}
       formValues={formValues}
       usernameAttempts={usernameAttempts}
+      statsByUser={statsByUser}
     />,
   );
 }

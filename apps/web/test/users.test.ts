@@ -6,6 +6,7 @@ import {
 } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createSession } from '../src/auth/session';
+import { createMatch, updateParticipantStats } from '../src/db/matches';
 import app from '../src/index';
 import { usersRoutes } from '../src/routes/users';
 import type { Bindings, SessionUser } from '../src/types';
@@ -140,6 +141,84 @@ describe('GET /users', () => {
     expect(body).toContain(`data-dialog-target="user-${admin.id}"`);
     expect(body).toContain(`data-dialog-target="user-${player.id}"`);
     expect(body.match(/>Gestionar</g)).toHaveLength(2);
+  });
+
+  it('shows the history-averaged radar and the empty state per player', async () => {
+    const third: SessionUser = {
+      id: 3,
+      googleSub: 'google-sub-p3',
+      email: 'p3@test.dev',
+      username: 'PlayerThree',
+      role: 'player',
+    };
+    const fourth: SessionUser = {
+      id: 4,
+      googleSub: 'google-sub-p4',
+      email: 'p4@test.dev',
+      username: 'PlayerFour',
+      role: 'player',
+    };
+    await seedUser(third);
+    await seedUser(fourth);
+
+    const recordMatch = async (
+      stats: Parameters<typeof updateParticipantStats>[2][number]['stats'],
+      score: number,
+    ): Promise<void> => {
+      const matchId = await createMatch(testEnv.DB, {
+        modality: '2v2',
+        scoreTeamA: 2,
+        scoreTeamB: 0,
+        playedAt: '2026-06-01',
+        createdBy: admin.id,
+        participants: [
+          { userId: player.id, team: 'a' },
+          { userId: third.id, team: 'a' },
+          { userId: fourth.id, team: 'b' },
+          { userId: admin.id, team: 'b' },
+        ],
+      });
+      await updateParticipantStats(testEnv.DB, matchId, [
+        { userId: player.id, stats, score },
+      ]);
+    };
+    await recordMatch(
+      {
+        offensivePositioning: 100,
+        shooting: 0,
+        dueling: 400,
+        defensivePositioning: 100,
+        passing: 50,
+        dribbling: 0,
+      },
+      650,
+    );
+    await recordMatch(
+      {
+        offensivePositioning: 200,
+        shooting: 100,
+        dueling: 600,
+        defensivePositioning: 300,
+        passing: 150,
+        dribbling: 100,
+      },
+      1450,
+    );
+
+    const res = await SELF.fetch('https://example.com/users', {
+      headers: { cookie: await cookieFor(admin) },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    // Player: averaged over the two matches (offensive positioning 150/250).
+    expect(body).toContain('data-dialog-target="user-radar-2"');
+    expect(body).toContain('id="user-radar-2"');
+    expect(body).toContain('Promedio de 2 partidos');
+    expect(body).toContain('100,59.2');
+    // Admin has no recorded stats anywhere: empty-state message instead.
+    expect(body).toContain(
+      'Todavía no se han registrado estadísticas para este jugador.',
+    );
   });
 
   it('hides the user details inside a dialog per user', async () => {
