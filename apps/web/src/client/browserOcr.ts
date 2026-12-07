@@ -4,7 +4,8 @@
  * Evaluation columns with the same rules as the Python OCR service
  * (lib/ocrExtraction.ts), and posts the extracted players as JSON to the
  * match route, which only persists them. No image leaves the browser and no
- * OCR API is involved; the classic multipart form stays as the no-JS fallback.
+ * OCR API is involved. JavaScript is required: without it the form posts to
+ * the JSON route, which rejects non-JSON submissions.
  *
  * The model tier is fixed to `tiny` (~6 MB): its known character-level
  * misreadings (0/O, l/1) are corrected by snapping the readings to the match

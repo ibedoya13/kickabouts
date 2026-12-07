@@ -17,17 +17,12 @@ import {
   ValidationError,
 } from '../db/matches';
 import { listPlayerOptions } from '../db/users';
-import { getRunInvokerToken } from '../lib/gcpToken';
 import {
-  extractPlayers,
-  isLocalOcrUrl,
   matchPlayersByUsername,
-  OcrApiError,
   type OcrPlayer,
   parseExtractedPlayersJson,
 } from '../lib/ocr';
 import { parseId } from '../lib/parseId';
-import { consumeRateLimit } from '../lib/rateLimit';
 import { verifyOrigin } from '../lib/verifyOrigin';
 import type { AppEnv, SessionUser } from '../types';
 import { MatchDetailView } from '../views/MatchDetailView';
@@ -42,26 +37,6 @@ function isModality(value: string): value is Modality {
   return (
     value === '1v1' || value === '2v2' || value === '2v3' || value === '3v3'
   );
-}
-
-/**
- * Caps for the OCR extraction, the only metered operation in the app.
- *
- * The budget is sized for real use: a squad of six playing a few matches in an
- * evening. They are a first line of defence in front of the hard limit, which
- * is Cloud Run's `--max-instances 1`: however many requests slip through, only
- * one instance can ever be running.
- */
-const OCR_RATE_LIMIT = 8; // extractions per user...
-const OCR_RATE_WINDOW_SECONDS = 600; // ...every 10 minutes
-const OCR_DAILY_LIMIT = 100; // extractions for the whole app per day
-
-/** Human-readable wait for a rate-limited user. */
-function formatWait(seconds: number): string {
-  if (seconds <= 60) {
-    return `${seconds} s`;
-  }
-  return `${Math.ceil(seconds / 60)} min`;
 }
 
 /** Translates a createMatch ValidationError into a Spanish message. */
@@ -518,8 +493,7 @@ function unmatchedName(player: OcrPlayer): string {
 /**
  * Persists extracted players against the match participants, matched by
  * username (never by position: the own team can appear in the middle of a
- * capture). Shared by the OCR API route and the browser extraction route:
- * either source produces the same OcrPlayer[] shape.
+ * capture).
  *
  * Returns how many participants were updated and the columns that matched
  * nobody (online rivals, or a name the roster did not recognize).
@@ -553,187 +527,10 @@ async function applyExtractedPlayers(
 }
 
 /**
- * Stats update through the OCR API: the admin uploads a screenshot of the
- * Team Evaluation screen and the extracted values are stored.
- *
- * The columns are matched to the participants by username, never by position:
- * the own team can appear in the middle of the capture.
- *
- * This is the only route in the app that spends money per request (Cloud Run
- * CPU time), so it is also the only one with a per-user and a global cap.
- */
-matchesRoutes.post(
-  '/matches/:id/stats/extract',
-  verifyOrigin,
-  requireUser,
-  async (c) => {
-    const user = c.get('user');
-    if (!user) {
-      return c.redirect('/login');
-    }
-
-    const id = parseId(c.req.param('id'));
-    if (id === null) {
-      return renderMatchDetail(c, 0, { status: 404 });
-    }
-    const match = await getMatch(c.env.DB, id);
-    if (!match) {
-      return renderMatchDetail(c, id, { status: 404 });
-    }
-    if (user.role !== 'admin' && user.id !== match.createdBy) {
-      return renderMatchDetail(c, id, {
-        error: 'Acceso denegado',
-        status: 403,
-      });
-    }
-
-    const baseUrl = c.env.OCR_API_URL;
-    const apiKey = c.env.OCR_API_KEY;
-    // Fail closed: a remote API called without its key would be rejected
-    // anyway, and a deployment that reaches that point is misconfigured.
-    // Local development is the exception (the API runs without a key there).
-    if (!baseUrl || (!apiKey && !isLocalOcrUrl(baseUrl))) {
-      console.error(
-        'OCR API is not configured: OCR_API_URL and OCR_API_KEY are required',
-      );
-      return renderMatchDetail(c, id, {
-        error:
-          'La extracción desde captura no está configurada en este entorno.',
-        status: 500,
-      });
-    }
-
-    // A private Cloud Run service is protected by IAM: the Worker proves its
-    // identity with a short-lived token instead of being reachable by anyone
-    // who learns the shared secret.
-    let bearerToken: string | undefined;
-    if (c.env.OCR_GCP_SERVICE_ACCOUNT) {
-      try {
-        // The audience is the service URL: Cloud Run only accepts a token
-        // minted for that exact audience.
-        bearerToken = await getRunInvokerToken(
-          c.env.OCR_GCP_SERVICE_ACCOUNT,
-          baseUrl.replace(/\/$/, ''),
-        );
-      } catch (error) {
-        console.error(
-          `Could not authenticate against the OCR service: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        return renderMatchDetail(c, id, {
-          error:
-            'No se pudo autenticar contra la API de OCR. Inténtalo de nuevo en unos minutos.',
-          status: 500,
-        });
-      }
-    }
-
-    // Counted before the body is read: an upload that is not going to be
-    // processed must not cost the Worker a parse either.
-    const daily = await consumeRateLimit(
-      c.env.SESSIONS,
-      'ocr-day',
-      'all',
-      OCR_DAILY_LIMIT,
-      86_400,
-    );
-    if (!daily.allowed) {
-      return renderMatchDetail(c, id, {
-        error:
-          'Se alcanzó el límite de extracciones por hoy. Inténtalo de nuevo mañana.',
-        status: 400,
-      });
-    }
-    const userWindow = await consumeRateLimit(
-      c.env.SESSIONS,
-      'ocr-rate',
-      String(user.id),
-      OCR_RATE_LIMIT,
-      OCR_RATE_WINDOW_SECONDS,
-    );
-    if (!userWindow.allowed) {
-      return renderMatchDetail(c, id, {
-        error: `Hiciste demasiadas extracciones seguidas. Inténtalo de nuevo en ${formatWait(
-          userWindow.retryAfterSeconds,
-        )}.`,
-        status: 400,
-      });
-    }
-
-    const formData = await c.req.raw.formData();
-    const file = formData.get('file');
-    if (!(file instanceof File) || file.size === 0) {
-      return renderMatchDetail(c, id, {
-        error: 'Sube una captura de pantalla para extraer las estadísticas.',
-        status: 400,
-      });
-    }
-
-    const participants = [...match.teamA, ...match.teamB];
-
-    let players: OcrPlayer[];
-    try {
-      players = await extractPlayers(
-        { baseUrl, apiKey, bearerToken },
-        file,
-        file.name,
-        // The registered usernames are the source of truth: the API snaps
-        // the OCR readings to these spellings.
-        participants.map((participant) => participant.username),
-      );
-    } catch (error) {
-      if (error instanceof OcrApiError) {
-        return renderMatchDetail(c, id, {
-          error: error.message,
-          status: 400,
-        });
-      }
-      throw error;
-    }
-
-    if (players.length === 0) {
-      return renderMatchDetail(c, id, {
-        error: 'La captura no contiene columnas de jugadores legibles.',
-        status: 400,
-      });
-    }
-
-    const { updated, unmatched } = await applyExtractedPlayers(
-      c,
-      id,
-      participants,
-      players,
-    );
-    if (updated === 0) {
-      const names = players.map(unmatchedName).join(', ');
-      return renderMatchDetail(c, id, {
-        error: `No se encontró ningún jugador del partido en la captura (${names}).`,
-        status: 400,
-      });
-    }
-
-    const parts = [
-      `Se actualizaron las estadísticas de ${updated} jugador${updated === 1 ? '' : 'es'}.`,
-    ];
-    if (unmatched.length > 0) {
-      const names = unmatched.map(unmatchedName).join(', ');
-      parts.push(
-        `Se ignoraron ${unmatched.length} columna${unmatched.length === 1 ? '' : 's'} que no corresponden a jugadores del partido (${names}).`,
-      );
-    }
-    return renderMatchDetail(c, id, { notice: parts.join(' ') });
-  },
-);
-
-/**
- * Stats update from a browser-side extraction (POC): the client ran the OCR
+ * Stats update from a browser-side extraction: the client ran the OCR
  * and the extraction locally (runonweb/ocr + lib/ocrExtraction.ts) and posts
  * the resulting players as JSON; this route only validates and persists them.
- *
- * No OCR_API_* configuration, rate limit or Cloud Run call is involved: the
- * metered resource was the API's CPU time, and the browser now spends its
- * own. Authentication and edit permission are the same as the API route.
+ * Authentication and edit permission match the manual stats route.
  */
 matchesRoutes.post(
   '/matches/:id/stats/extract-json',

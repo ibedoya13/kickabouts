@@ -178,10 +178,10 @@ function ManualStatsForm({
 /**
  * OCR form: uploads a screenshot of the Team Evaluation screen.
  *
- * With JavaScript, the extraction runs in the browser (public/ocr-client.js,
- * bundled from src/client/browserOcr.ts): the screenshot never leaves the
- * device and the extracted players are posted as JSON. Without JavaScript
- * the form falls back to the multipart POST against the OCR API route.
+ * The extraction runs in the browser (public/ocr-client.js, bundled from
+ * src/client/browserOcr.ts): the screenshot never leaves the device and the
+ * extracted players are posted as JSON. It requires JavaScript; without it
+ * the submission reaches the JSON route, which rejects non-JSON bodies.
  */
 function ExtractStatsForm({
   matchId,
@@ -196,8 +196,7 @@ function ExtractStatsForm({
         id="stats-extract-form"
         class="stats-form stats-form--extract"
         method="post"
-        action={`/matches/${matchId}/stats/extract`}
-        enctype="multipart/form-data"
+        action={`/matches/${matchId}/stats/extract-json`}
         data-roster={JSON.stringify(participants.map((p) => p.username))}
         data-extract-url={`/matches/${matchId}/stats/extract-json`}
       >

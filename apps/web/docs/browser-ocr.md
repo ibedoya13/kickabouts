@@ -4,8 +4,8 @@ Prueba de concepto en la rama `poc/browser-ocr-runonweb`. La extracción de una
 captura de Team Evaluation se hace completa en el navegador del usuario — OCR
 con PP-OCRv6 vía [`runonweb/ocr`](https://runonweb.ai/models/ocr) (WebGPU o
 WASM) más el port TypeScript de las reglas de `apps/ocr-api` — y el Worker solo
-persiste el JSON resultante. No se llama a la API de Cloud Run; el flujo
-clásico queda como fallback sin JavaScript.
+persiste el JSON resultante. No hay fallback del lado del servidor: la
+extracción requiere JavaScript.
 
 ## Flujo
 
@@ -21,7 +21,7 @@ clásico queda como fallback sin JavaScript.
    roster como fuente de verdad para los usernames).
 4. El cliente hace `POST /matches/:id/stats/extract-json` con `{ players }`.
    La ruta valida el payload (`parseExtractedPlayersJson`), matchea por
-   username y persiste — comparte `applyExtractedPlayers` con la ruta de la API.
+   username y persiste vía `applyExtractedPlayers`.
 
 ## Cómo correrlo
 
@@ -66,3 +66,5 @@ npm run dev -w kickabouts   # buildea el cliente y levanta wrangler dev
   que muestra solo el nombre de equipo queda reportada como no coincidente
   hasta resolver ese mapping (dato de despliegue, no del repo).
 - Firefox/Safari corren por WASM (más lento); Chromium usa WebGPU si está.
+- Sin JavaScript no hay extracción: el form envía al endpoint JSON, que
+  rechaza los cuerpos que no son JSON.
