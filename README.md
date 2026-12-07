@@ -4,10 +4,10 @@ Registro de resultados de partidos de eFootball entre jugadores registrados (1v1
 
 Monorepo con la app web desplegable y el servicio OCR heredado (ya retirado de producción; la extracción ahora ocurre en el navegador):
 
-| App     | Ruta           | Qué es                                                                       | Dónde corre                                    |
-| ------- | -------------- | ---------------------------------------------------------------------------- | ---------------------------------------------- |
-| Web     | `apps/web`     | App Hono (SSR) con login de Google, D1 y KV                                  | Cloudflare Workers (`kickabouts.amarrete.com`) |
-| API OCR | `apps/ocr-api` | FastAPI + PaddleOCR PP-OCRv6 (retirada: la extracción vive en `apps/web`)     | — (sin despliegue)                             |
+| App     | Ruta           | Qué es                                                                    | Dónde corre                                    |
+| ------- | -------------- | ------------------------------------------------------------------------- | ---------------------------------------------- |
+| Web     | `apps/web`     | App Hono (SSR) con login de Google, D1 y KV                               | Cloudflare Workers (`kickabouts.amarrete.com`) |
+| API OCR | `apps/ocr-api` | FastAPI + PaddleOCR PP-OCRv6 (retirada: la extracción vive en `apps/web`) | — (sin despliegue)                             |
 
 ## Estructura
 
@@ -25,20 +25,20 @@ despliegue: [`apps/web/README.md`](apps/web/README.md) y
 
 ## Comandos (desde la raíz)
 
-| Comando                 | Qué hace                                                    |
-| ----------------------- | ----------------------------------------------------------- |
-| `npm install`           | Instala dependencias de el/los workspaces Node              |
-| `npm run dev`           | Servidor local de wrangler (`http://localhost:8787`)        |
-| `npm run test`          | Tests de la web + tests de la API OCR                       |
-| `npm run test:web`      | Solo tests de la web (runtime de Workers con D1/KV locales) |
-| `npm run test:ocr`      | Solo tests de la API OCR (`uv run pytest`)                  |
-| `npm run lint`          | `biome check` sobre el monorepo                             |
-| `npm run format`        | `biome format --write`                                      |
-| `npm run types`         | Regenera `apps/web/worker-configuration.d.ts`               |
-| `npm run deploy`        | Deploy de la web a Cloudflare                               |
-| `npm run db:seed:local` | Carga jugadores de prueba en la D1 local                    |
-| `npm run ocr:sync`      | `uv sync` del entorno del servicio OCR retirado (solo local)       |
-| `npm run ocr:dev`       | Servicio OCR retirado en local (`http://127.0.0.1:8000/docs`)      |
+| Comando                 | Qué hace                                                      |
+| ----------------------- | ------------------------------------------------------------- |
+| `npm install`           | Instala dependencias de el/los workspaces Node                |
+| `npm run dev`           | Servidor local de wrangler (`http://localhost:8787`)          |
+| `npm run test`          | Tests de la web + tests de la API OCR                         |
+| `npm run test:web`      | Solo tests de la web (runtime de Workers con D1/KV locales)   |
+| `npm run test:ocr`      | Solo tests de la API OCR (`uv run pytest`)                    |
+| `npm run lint`          | `biome check` sobre el monorepo                               |
+| `npm run format`        | `biome format --write`                                        |
+| `npm run types`         | Regenera `apps/web/worker-configuration.d.ts`                 |
+| `npm run deploy`        | Deploy de la web a Cloudflare                                 |
+| `npm run db:seed:local` | Carga jugadores de prueba en la D1 local                      |
+| `npm run ocr:sync`      | `uv sync` del entorno del servicio OCR retirado (solo local)  |
+| `npm run ocr:dev`       | Servicio OCR retirado en local (`http://127.0.0.1:8000/docs`) |
 
 Los comandos de cada app también funcionan desde su carpeta (`cd apps/web && npm run test`).
 

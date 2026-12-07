@@ -15,15 +15,15 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
 
 ## Comandos
 
-| Comando          | Qué hace                                                          |
-| ---------------- | ----------------------------------------------------------------- |
-| `npm run dev`    | Buildea el cliente de OCR y levanta wrangler (`http://localhost:8787`) |
-| `npm run build:client` | Bundle del cliente de OCR del navegador a `public/ocr-client.js` |
-| `npm run test`   | Suite de tests (runtime de Workers con D1/KV locales)             |
-| `npm run lint`   | `biome check` (lint + formato)                                    |
-| `npm run format` | Formateo con Biome                                                |
-| `npm run types`  | Regenera `worker-configuration.d.ts` a partir de `wrangler.jsonc` |
-| `npm run deploy` | Deploy a Cloudflare                                               |
+| Comando                | Qué hace                                                               |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `npm run dev`          | Buildea el cliente de OCR y levanta wrangler (`http://localhost:8787`) |
+| `npm run build:client` | Bundle del cliente de OCR del navegador a `public/ocr-client.js`       |
+| `npm run test`         | Suite de tests (runtime de Workers con D1/KV locales)                  |
+| `npm run lint`         | `biome check` (lint + formato)                                         |
+| `npm run format`       | Formateo con Biome                                                     |
+| `npm run types`        | Regenera `worker-configuration.d.ts` a partir de `wrangler.jsonc`      |
+| `npm run deploy`       | Deploy a Cloudflare                                                    |
 
 ## Setup local
 
@@ -91,6 +91,11 @@ registrado cada jugador (el modelo confunde `0`/`O` e `l`/`I`). Ver
 Si un formulario falla validación, se re-renderiza con lo cargado y el error
 visible (sin perder lo tipeado) en todos los flujos: partidos, sorteos,
 estadísticas manuales y usuarios/perfil.
+
+Si un jugador tiene las seis estadísticas almacenadas, su nombre en la tabla
+abre un modal con un gráfico radar hexagonal (colocación ofensiva arriba,
+tiros noreste, duelo sureste, colocación defensiva abajo, pases suroeste y
+drible noroeste).
 
 ## Estructura
 

@@ -6,7 +6,11 @@ import {
 } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createSession } from '../src/auth/session';
-import { createMatch, getMatch } from '../src/db/matches';
+import {
+  createMatch,
+  getMatch,
+  updateParticipantStats,
+} from '../src/db/matches';
 import app from '../src/index';
 import { matchesRoutes } from '../src/routes/matches';
 import type { Bindings, SessionUser } from '../src/types';
@@ -134,6 +138,8 @@ describe('GET /matches/:id', () => {
     // explicit action the browser posts to /matches/:id and gets a 404.
     expect(body).toContain('Guardar estadísticas');
     expect(body).toContain('Extraer estadísticas');
+    // No participant has all six stats yet: no radar trigger anywhere.
+    expect(body).not.toContain('data-dialog-target="radar-');
     // Browser-flow POC: the loading overlay exists, and the model tier is
     // fixed (no size selector in the form).
     expect(body).toContain('id="stats-ocr-overlay"');
@@ -141,6 +147,42 @@ describe('GET /matches/:id', () => {
     expect(body).not.toContain('stats-ocr-size');
     expect(body).toContain(`action="/matches/${matchId}/stats"`);
     expect(body).toContain(`action="/matches/${matchId}/stats/extract-json"`);
+  });
+
+  it('shows a radar dialog only for a player with all six stats', async () => {
+    const matchId = await createMatchFixture();
+    await updateParticipantStats(testEnv.DB, matchId, [
+      {
+        userId: creator.id,
+        stats: {
+          offensivePositioning: 125,
+          shooting: 110,
+          dueling: 450,
+          defensivePositioning: 160,
+          passing: 120,
+          dribbling: 85,
+        },
+        score: 1050,
+      },
+    ]);
+
+    const res = await SELF.fetch(`https://example.com/matches/${matchId}`, {
+      headers: { cookie: await cookieFor(creator) },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    // Creator (all six stats): trigger button + dialog + hexagon chart.
+    expect(body).toContain('data-dialog-target="radar-1"');
+    expect(body).toContain('id="radar-1"');
+    expect(body).toContain('<svg');
+    expect(body).toContain('class="radar-data"');
+    // North vertex at half scale (125/250): center 100,100, radius 68.
+    expect(body).toContain('100,66');
+    // Northeast vertex at half scale (110/220).
+    expect(body).toContain('129.4,83');
+    // Teammate has no stats stored: plain name, no trigger or dialog.
+    expect(body).not.toContain('data-dialog-target="radar-2"');
+    expect(body).not.toContain('id="radar-2"');
   });
 
   it('hides the edit forms from a player that is not the creator', async () => {
