@@ -25,20 +25,22 @@ despliegue: [`apps/web/README.md`](apps/web/README.md) y
 
 ## Comandos (desde la raíz)
 
-| Comando                 | Qué hace                                                      |
-| ----------------------- | ------------------------------------------------------------- |
-| `npm install`           | Instala dependencias de el/los workspaces Node                |
-| `npm run dev`           | Servidor local de wrangler (`http://localhost:8787`)          |
-| `npm run test`          | Tests de la web + tests de la API OCR                         |
-| `npm run test:web`      | Solo tests de la web (runtime de Workers con D1/KV locales)   |
-| `npm run test:ocr`      | Solo tests de la API OCR (`uv run pytest`)                    |
-| `npm run lint`          | `biome check` sobre el monorepo                               |
-| `npm run format`        | `biome format --write`                                        |
-| `npm run types`         | Regenera `apps/web/worker-configuration.d.ts`                 |
-| `npm run deploy`        | Deploy de la web a Cloudflare                                 |
-| `npm run db:seed:local` | Carga jugadores de prueba en la D1 local                      |
-| `npm run ocr:sync`      | `uv sync` del entorno del servicio OCR retirado (solo local)  |
-| `npm run ocr:dev`       | Servicio OCR retirado en local (`http://127.0.0.1:8000/docs`) |
+| Comando                 | Qué hace                                                               |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `npm install`           | Instala dependencias de el/los workspaces Node                         |
+| `npm run dev`           | Servidor local de wrangler (`http://localhost:8787`)                   |
+| `npm run test`          | Tests de la web + tests de la API OCR                                  |
+| `npm run test:web`      | Solo tests de la web (runtime de Workers con D1/KV locales)            |
+| `npm run test:ocr`      | Solo tests de la API OCR (`uv run pytest`)                             |
+| `npm run lint`          | `biome check` sobre el monorepo                                        |
+| `npm run format`        | `biome format --write`                                                 |
+| `npm run types`         | Regenera `apps/web/worker-configuration.d.ts`                          |
+| `npm run deploy`        | Deploy de la web a Cloudflare                                          |
+| `npm run db:seed:local` | Carga jugadores de prueba en la D1 local                               |
+| `npm run deps:outdated` | Lista dependencias desactualizadas de todos los workspaces             |
+| `npm run deps:update`   | Actualiza dependencias dentro de los rangos compatibles (`npm update`) |
+| `npm run ocr:sync`      | `uv sync` del entorno del servicio OCR retirado (solo local)           |
+| `npm run ocr:dev`       | Servicio OCR retirado en local (`http://127.0.0.1:8000/docs`)          |
 
 Los comandos de cada app también funcionan desde su carpeta (`cd apps/web && npm run test`).
 
