@@ -1,5 +1,13 @@
 # Screenshot OCR API — PoC con PaddleOCR PP-OCRv6
 
+> **Retirado (2026-12):** este servicio ya no se despliega ni es usado por la
+> app web. La extracción de estadísticas ahora ocurre en el navegador
+> (`runonweb/ocr`, ver `apps/web/docs/browser-ocr.md`); las reglas de
+> extracción viven en `apps/web/src/lib/ocrExtraction.ts`. El código se
+> conserva como referencia y sus tests siguen corriendo en local
+> (`npm run test:ocr` desde la raíz). En GCP ya no queda ningún recurso de
+> este servicio (Cloud Run, Artifact Registry, secreto y cuentas eliminados).
+
 API en Python (FastAPI) para extraer los resultados por jugador de las
 capturas de la pantalla **Team Evaluation** de eFootball (co-op en línea),
 usando [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) con los modelos

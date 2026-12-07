@@ -8,7 +8,10 @@ npx wrangler d1 migrations apply kickabouts-db --remote  # migraciones de produc
 npm run deploy                                       # deploy + adjunta el custom domain
 ```
 
-Los assets de `public/` (favicon, estáticos futuros) se suben con el deploy; no requieren paso extra.
+`npm run deploy` buildea primero el cliente de OCR del navegador
+(`build:client` → `public/ocr-client.js`) y después despliega; el bundle es
+un asset más de `public/` y no se versiona. El resto de assets (favicon)
+viaja tal cual.
 
 ## Secretos
 
@@ -42,6 +45,7 @@ El `google_sub` se completa en el primer login; los demás usuarios se dan de al
 3. `curl -sI https://kickabouts.amarrete.com/login` → `Location` hacia `accounts.google.com` con `client_id` real, `redirect_uri=https://kickabouts.amarrete.com/auth/callback` y `code_challenge_method=S256`.
 4. `/matches`, `/users`, `/draws` anónimos → 302 a `/login`.
 5. Login real en el navegador: debe redirigir de vuelta a `/` con sesión (nombre en la barra superior).
+6. En el detalle de un partido, «Extraer desde una captura» procesa una captura en el navegador y actualiza las estadísticas (la primera vez descarga el modelo ~6 MB; ver `docs/browser-ocr.md`).
 
 ## Rollback
 

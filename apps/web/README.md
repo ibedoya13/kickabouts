@@ -17,7 +17,8 @@ En producción el Worker se sirve en `kickabouts.amarrete.com`.
 
 | Comando          | Qué hace                                                          |
 | ---------------- | ----------------------------------------------------------------- |
-| `npm run dev`    | Servidor local de wrangler (`http://localhost:8787`)              |
+| `npm run dev`    | Buildea el cliente de OCR y levanta wrangler (`http://localhost:8787`) |
+| `npm run build:client` | Bundle del cliente de OCR del navegador a `public/ocr-client.js` |
 | `npm run test`   | Suite de tests (runtime de Workers con D1/KV locales)             |
 | `npm run lint`   | `biome check` (lint + formato)                                    |
 | `npm run format` | Formateo con Biome                                                |
@@ -84,7 +85,12 @@ estaba guardado.
 
 La extracción en el navegador recibe el listado de participantes del partido
 como _roster_, para que ajuste las lecturas a la grafía exacta con la que está
-registrado cada jugador (el modelo confunde `0`/`O` e `l`/`I`).
+registrado cada jugador (el modelo confunde `0`/`O` e `l`/`I`). Ver
+[`docs/browser-ocr.md`](docs/browser-ocr.md).
+
+Si un formulario falla validación, se re-renderiza con lo cargado y el error
+visible (sin perder lo tipeado) en todos los flujos: partidos, sorteos,
+estadísticas manuales y usuarios/perfil.
 
 ## Estructura
 
@@ -94,8 +100,10 @@ src/
   types.ts           # Bindings de Workers y tipos de la app
   components/atoms/  # Componentes base de UI
   views/             # Vistas SSR
+  client/            # Bundle OCR del navegador (→ public/ocr-client.js)
   db/matches.ts      # Partidos, participantes y estadísticas
   lib/ocr.ts         # Tipos y validación de la extracción en el navegador
+  lib/ocrExtraction.ts # Reglas de extracción (port de apps/ocr-api)
 migrations/          # Migraciones D1
 test/                # Tests con vitest-pool-workers
 ```

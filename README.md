@@ -1,20 +1,20 @@
 # Kickabouts
 
-Registro de resultados de partidos de eFootball entre jugadores registrados (1v1, 2v2, 2v3, 3v3), sorteo de equipos para modalidades coop (2v2, 2v3, 3v3) y OCR de capturas de resultado para cargar los datos del partido.
+Registro de resultados de partidos de eFootball entre jugadores registrados (1v1, 2v2, 2v3, 3v3), sorteo de equipos para modalidades coop (2v2, 2v3, 3v3) y extracción de estadísticas desde capturas de resultado para cargar los datos del partido.
 
-Monorepo con dos aplicaciones desplegables de forma independiente:
+Monorepo con la app web desplegable y el servicio OCR heredado (ya retirado de producción; la extracción ahora ocurre en el navegador):
 
 | App     | Ruta           | Qué es                                                                       | Dónde corre                                    |
 | ------- | -------------- | ---------------------------------------------------------------------------- | ---------------------------------------------- |
 | Web     | `apps/web`     | App Hono (SSR) con login de Google, D1 y KV                                  | Cloudflare Workers (`kickabouts.amarrete.com`) |
-| API OCR | `apps/ocr-api` | FastAPI + PaddleOCR PP-OCRv6: extrae jugadores y estadísticas de una captura | Cloud Run (GCP)                                |
+| API OCR | `apps/ocr-api` | FastAPI + PaddleOCR PP-OCRv6 (retirada: la extracción vive en `apps/web`)     | — (sin despliegue)                             |
 
 ## Estructura
 
 ```
 apps/
   web/            # Worker de Cloudflare (TypeScript/Hono, tests, migraciones D1)
-  ocr-api/        # API Python (FastAPI, PaddleOCR, Dockerfile para Cloud Run)
+  ocr-api/        # Servicio OCR heredado (FastAPI, retirado de producción)
 biome.json        # lint/formato de todo el JavaScript/TypeScript del monorepo
 package.json      # raíz: workspaces npm + scripts que orquestan ambas apps
 ```
@@ -37,8 +37,8 @@ despliegue: [`apps/web/README.md`](apps/web/README.md) y
 | `npm run types`         | Regenera `apps/web/worker-configuration.d.ts`               |
 | `npm run deploy`        | Deploy de la web a Cloudflare                               |
 | `npm run db:seed:local` | Carga jugadores de prueba en la D1 local                    |
-| `npm run ocr:sync`      | `uv sync` del entorno de la API OCR                         |
-| `npm run ocr:dev`       | API OCR en local (`http://127.0.0.1:8000/docs`)             |
+| `npm run ocr:sync`      | `uv sync` del entorno del servicio OCR retirado (solo local)       |
+| `npm run ocr:dev`       | Servicio OCR retirado en local (`http://127.0.0.1:8000/docs`)      |
 
 Los comandos de cada app también funcionan desde su carpeta (`cd apps/web && npm run test`).
 
@@ -49,7 +49,8 @@ Los comandos de cada app también funcionan desde su carpeta (`cd apps/web && np
 
 ## Documentación
 
-- `docs/ocr-integration.md` — diseño para registrar estadísticas por jugador
-  desde la API OCR (emparejamiento por username, migración de esquema, idempotencia).
+- `apps/web/docs/browser-ocr.md` — extracción de estadísticas en el navegador
+  (runonweb/ocr, endpoint JSON, caché del modelo, CSP).
 - `apps/web/docs/` — despliegue en Cloudflare, setup de OAuth.
-- `apps/ocr-api/docs/` — despliegue en Cloud Run, benchmark de tiers del modelo.
+- `apps/ocr-api/docs/` — documentación histórica del servicio OCR retirado
+  (despliegue en Cloud Run, benchmark de tiers del modelo).

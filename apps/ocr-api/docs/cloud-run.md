@@ -1,5 +1,10 @@
 # Despliegue en Cloud Run
 
+> **Retirado (2026-12):** el servicio ya no está desplegado. La instancia de
+> Cloud Run, el repositorio de Artifact Registry, el secreto y las cuentas de
+> servicio de este servicio fueron eliminados del proyecto GCP. Este documento
+> queda como registro histórico del despliegue.
+
 La API OCR se despliega como servicio independiente del Worker de Cloudflare
 que sirve la app. Se construye con Cloud Build y corre en Cloud Run dentro del
 proyecto de GCP (por defecto, el proyecto configurado en `gcloud`).

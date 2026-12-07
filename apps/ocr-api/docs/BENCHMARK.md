@@ -1,5 +1,10 @@
 # Benchmark PP-OCRv6 — tiny vs small vs medium
 
+> Nota (2026-12): mediciones históricas del servicio OCR retirado. La
+> extracción actual corre en el navegador con el tier `tiny` (ver
+> `apps/web/docs/browser-ocr.md`); el roster es lo que hace exacto al tier
+> chico, como ya concluía este benchmark.
+
 - Fecha: 2026-11-19 22:19
 - Máquina: arm64, Darwin 27.2.0, 10 CPUs lógicas
 - Capturas: 6 screenshots 1920×1080 de eFootball Team Evaluation (2–3 columnas)
