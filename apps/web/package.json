@@ -14,7 +14,7 @@
     "db:seed:local": "wrangler d1 execute kickabouts-db --local --file=scripts/seed-test-users.sql"
   },
   "dependencies": {
-    "hono": "^4.13.19",
+    "hono": "^5.0.0",
     "runonweb": "^0.1.0"
   },
   "devDependencies": {
